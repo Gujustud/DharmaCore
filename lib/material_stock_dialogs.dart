@@ -71,62 +71,116 @@ String? materialHeatLotForSticker(String? heatLot) {
 
 String _formatInches(double v) => '${formatInchesValue(v)} in';
 
+const double _stickerCopiesControlHeight = 48;
+
 Future<int?> _askMaterialLabelCopies(BuildContext context) async {
-  final controller = TextEditingController(text: '2');
+  final controller = TextEditingController();
+  void submitCustom(BuildContext ctx) {
+    final n = int.tryParse(controller.text.trim()) ?? 0;
+    if (n < 1 || n > 99) {
+      ScaffoldMessenger.of(ctx).showSnackBar(
+        const SnackBar(content: Text('Enter 1–99 copies')),
+      );
+      return;
+    }
+    Navigator.pop(ctx, n);
+  }
+
   final result = await showDialog<int>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Print stickers'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            kIsWeb
-                ? 'Copies print as separate pages. Set half-cut in the Brother print dialog if you want one strip.'
-                : 'Copies print on one strip with half-cuts between stickers (full cut at the end).',
-            style: TextStyle(
-              fontSize: 13,
-              color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+    builder: (ctx) {
+      final scheme = Theme.of(ctx).colorScheme;
+      final quickStyle = OutlinedButton.styleFrom(
+        minimumSize: const Size(0, _stickerCopiesControlHeight),
+        fixedSize: const Size.fromHeight(_stickerCopiesControlHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+      );
+      return AlertDialog(
+        title: const Text('Print stickers'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              kIsWeb
+                  ? 'Copies print as separate pages. Set half-cut in the Brother print dialog if you want one strip.'
+                  : 'Copies print on one strip with half-cuts between stickers (full cut at the end).',
+              style: TextStyle(
+                fontSize: 13,
+                color: scheme.onSurfaceVariant,
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Copies',
-              border: OutlineInputBorder(),
-              helperText: 'e.g. 2 for both ends of a bar',
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: quickStyle,
+                    onPressed: () => Navigator.pop(ctx, 1),
+                    child: const Text('1 sticker'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    style: quickStyle,
+                    onPressed: () => Navigator.pop(ctx, 2),
+                    child: const Text('2 stickers'),
+                  ),
+                ),
+              ],
             ),
-            onSubmitted: (v) {
-              final n = int.tryParse(v.trim()) ?? 0;
-              if (n >= 1 && n <= 99) Navigator.pop(ctx, n);
-            },
+            const SizedBox(height: 16),
+            Text(
+              'Or type a count for more than 2',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: _stickerCopiesControlHeight,
+                    child: TextField(
+                      controller: controller,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
+                      decoration: const InputDecoration(
+                        labelText: 'Copies',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                      ),
+                      onSubmitted: (_) => submitCustom(ctx),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(88, _stickerCopiesControlHeight),
+                    fixedSize: const Size(88, _stickerCopiesControlHeight),
+                  ),
+                  onPressed: () => submitCustom(ctx),
+                  child: const Text('Print'),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
           ),
         ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final n = int.tryParse(controller.text.trim()) ?? 0;
-            if (n < 1 || n > 99) {
-              ScaffoldMessenger.of(ctx).showSnackBar(
-                const SnackBar(content: Text('Enter 1–99 copies')),
-              );
-              return;
-            }
-            Navigator.pop(ctx, n);
-          },
-          child: const Text('Print'),
-        ),
-      ],
-    ),
+      );
+    },
   );
   controller.dispose();
   return result;
