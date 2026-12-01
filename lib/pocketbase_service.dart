@@ -3190,7 +3190,7 @@ class PocketBaseService {
       final body = <String, dynamic>{
         'grade': grade.trim(),
         'form': form.trim(),
-        'size_label': sizeLabel.trim(),
+        'size_label': formatMaterialSizeForLabel(sizeLabel),
         'unit': unit.trim().isEmpty ? 'ea' : unit.trim(),
       };
       if (notes != null && notes.trim().isNotEmpty) {
@@ -3215,7 +3215,7 @@ class PocketBaseService {
       final body = <String, dynamic>{
         'grade': grade.trim(),
         'form': form.trim(),
-        'size_label': sizeLabel.trim(),
+        'size_label': formatMaterialSizeForLabel(sizeLabel),
         'unit': unit.trim().isEmpty ? 'ea' : unit.trim(),
         'notes': (notes == null || notes.trim().isEmpty) ? '' : notes.trim(),
       };
@@ -3365,12 +3365,15 @@ class PocketBaseService {
         );
       }
       final stripped = stripTrailingLengthFromSizeLabel(survivor.sizeLabel);
-      if (stripped != null && stripped != survivor.sizeLabel.trim()) {
-        await pb.collection('materials').update(
-          survivorId,
-          body: {'size_label': stripped},
-        );
-        survivorSizeUpdated = true;
+      if (stripped != null) {
+        final canonical = formatMaterialSizeForLabel(stripped);
+        if (canonical != survivor.sizeLabel.trim()) {
+          await pb.collection('materials').update(
+            survivorId,
+            body: {'size_label': canonical},
+          );
+          survivorSizeUpdated = true;
+        }
       }
     }
 

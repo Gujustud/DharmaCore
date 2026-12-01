@@ -47,6 +47,30 @@ bool catalogStoresBlankLength(String form) {
   return f == 'plate';
 }
 
+/// Canonical size for catalog + display: `1x2.5` / `1×2.5` → `1 x 2.5`.
+String formatMaterialSizeForLabel(String sizeLabel) {
+  final t = sizeLabel.trim();
+  if (t.isEmpty) return t;
+  return t.replaceAllMapped(RegExp(r'\s*[xX×]\s*'), (_) => ' x ');
+}
+
+/// Collapse spaces so search treats `1x2.5` and `1 x 2.5` the same.
+String normalizeSizeForSearch(String sizeLabel) {
+  return formatMaterialSizeForLabel(sizeLabel)
+      .toLowerCase()
+      .replaceAll(RegExp(r'\s+'), '');
+}
+
+/// True when [query] matches [sizeLabel] with or without spaces around x.
+bool sizeLabelMatchesQuery(String sizeLabel, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return true;
+  if (sizeLabel.toLowerCase().contains(q)) return true;
+  final nq = normalizeSizeForSearch(q);
+  if (nq.isEmpty) return false;
+  return normalizeSizeForSearch(sizeLabel).contains(nq);
+}
+
 /// Catalog [size_label] from the Size + Length fields.
 String catalogSizeLabel({
   required String sectionSize,
@@ -60,10 +84,11 @@ String catalogSizeLabel({
   if (catalogStoresBlankLength(form) &&
       lengthIn != null &&
       lengthIn > 0) {
-    // Prefer × to match existing shop labels.
-    return '$section×${_formatInchesForSize(lengthIn)}';
+    return formatMaterialSizeForLabel(
+      '$section×${_formatInchesForSize(lengthIn)}',
+    );
   }
-  return section;
+  return formatMaterialSizeForLabel(section);
 }
 
 String _formatInchesForSize(double v) {

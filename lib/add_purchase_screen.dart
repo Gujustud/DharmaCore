@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'app_date_field.dart';
 import 'pocketbase_service.dart';
 import 'models.dart';
+import 'material_size_parse.dart';
 import 'shop_material_editor.dart';
 import 'ui_breakpoints.dart';
 import 'workspace_layout.dart';
@@ -821,11 +822,14 @@ class _AddPurchaseScreenState extends State<AddPurchaseScreen> with AutoOpenDraw
   Iterable<ShopMaterial> _filterMaterials(String text) {
     if (text.trim().isEmpty) return _materials.take(_materialSuggestionsMax);
     final lower = text.toLowerCase();
+    final sizeKey = normalizeSizeForSearch(text);
     return _materials.where((m) {
       return m.grade.toLowerCase().contains(lower) ||
           m.form.toLowerCase().contains(lower) ||
-          m.sizeLabel.toLowerCase().contains(lower) ||
-          m.displayLabel.toLowerCase().contains(lower);
+          sizeLabelMatchesQuery(m.sizeLabel, text) ||
+          m.displayLabel.toLowerCase().contains(lower) ||
+          (sizeKey.isNotEmpty &&
+              normalizeSizeForSearch(m.displayLabel).contains(sizeKey));
     }).take(_materialSuggestionsMax);
   }
 

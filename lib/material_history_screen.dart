@@ -7,6 +7,7 @@ import 'drawer_behavior.dart';
 import 'list_toolbar_widgets.dart';
 import 'material_form_icons.dart';
 import 'material_merge_dialog.dart';
+import 'material_size_parse.dart';
 import 'material_stock_dialogs.dart';
 import 'models.dart';
 import 'pocketbase_service.dart';
@@ -178,8 +179,11 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
       if (m.grade.toLowerCase().contains(q) ||
           m.form.toLowerCase().contains(q) ||
           materialFormLabel(m.form).toLowerCase().contains(q) ||
-          m.sizeLabel.toLowerCase().contains(q) ||
-          m.displayLabel.toLowerCase().contains(q)) {
+          sizeLabelMatchesQuery(m.sizeLabel, q) ||
+          m.displayLabel.toLowerCase().contains(q) ||
+          normalizeSizeForSearch(m.displayLabel).contains(
+                normalizeSizeForSearch(q),
+              )) {
         return true;
       }
       return _lotsFor(m).any((lot) => lot.toLowerCase().contains(q));

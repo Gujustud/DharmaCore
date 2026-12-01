@@ -25,26 +25,52 @@ void main() {
     });
   });
 
+  group('formatMaterialSizeForLabel', () {
+    test('inserts spaces around x / ×', () {
+      expect(formatMaterialSizeForLabel('1x2.5'), '1 x 2.5');
+      expect(formatMaterialSizeForLabel('0.625×2.5'), '0.625 x 2.5');
+      expect(formatMaterialSizeForLabel('1 x 2.5'), '1 x 2.5');
+      expect(formatMaterialSizeForLabel('1.5×3×3.5'), '1.5 x 3 x 3.5');
+    });
+  });
+
+  group('sizeLabelMatchesQuery', () {
+    test('matches with or without spaces', () {
+      expect(sizeLabelMatchesQuery('1 x 2.5', '1x2.5'), isTrue);
+      expect(sizeLabelMatchesQuery('1x2.5', '1 x 2.5'), isTrue);
+      expect(sizeLabelMatchesQuery('0.625 x 2.5', '0.625x2.5'), isTrue);
+      expect(sizeLabelMatchesQuery('1 x 2.5', '3x6'), isFalse);
+    });
+  });
+
   group('catalogSizeLabel', () {
-    test('plate composes section × length into catalog size', () {
+    test('plate composes section × length into spaced catalog size', () {
       expect(
         catalogSizeLabel(
           sectionSize: '1.5×3',
           lengthIn: 3.5,
           form: 'plate',
         ),
-        '1.5×3×3.5',
+        '1.5 x 3 x 3.5',
       );
     });
 
-    test('flat keeps section only', () {
+    test('flat keeps section only, spaced', () {
       expect(
         catalogSizeLabel(
           sectionSize: '3×6',
           lengthIn: 60,
           form: 'flat',
         ),
-        '3×6',
+        '3 x 6',
+      );
+      expect(
+        catalogSizeLabel(
+          sectionSize: '1x2.5',
+          lengthIn: null,
+          form: 'flat',
+        ),
+        '1 x 2.5',
       );
     });
   });

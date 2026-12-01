@@ -8,8 +8,11 @@ import 'package:intl/intl.dart';
 import 'auth_service.dart';
 import 'label_print_service.dart';
 import 'material_form_icons.dart';
+import 'material_size_parse.dart';
 import 'models.dart';
 import 'pocketbase_service.dart';
+
+export 'material_size_parse.dart' show formatMaterialSizeForLabel;
 
 /// Receive-to-stock only for purchases on/after this calendar day.
 /// Older POs stay history-only (metal usually already used).
@@ -32,12 +35,7 @@ String materialPieceIdentityLine(ShopMaterial m) {
   ].join(' · ');
 }
 
-/// Size for stickers: `1x2.5x12` → `1 x 2.5 x 12`.
-String formatMaterialSizeForLabel(String sizeLabel) {
-  final t = sizeLabel.trim();
-  if (t.isEmpty) return t;
-  return t.replaceAllMapped(RegExp(r'\s*[xX×]\s*'), (_) => ' x ');
-}
+// formatMaterialSizeForLabel lives in material_size_parse.dart (canonical save + UI).
 
 /// Sticker identity: grade + form + spaced size (no middle dots).
 String materialPieceLabelIdentityLine(ShopMaterial m) {
