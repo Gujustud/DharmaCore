@@ -584,10 +584,13 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
         if (q.isEmpty) {
           return widget.materials.take(40);
         }
+        final sizeKey = normalizeSizeForSearch(q);
         return widget.materials.where((m) {
           return m.grade.toLowerCase().contains(q) ||
-              m.sizeLabel.toLowerCase().contains(q) ||
+              sizeLabelMatchesQuery(m.sizeLabel, q) ||
               m.displayLabel.toLowerCase().contains(q) ||
+              (sizeKey.isNotEmpty &&
+                  normalizeSizeForSearch(m.displayLabel).contains(sizeKey)) ||
               materialFormLabel(m.form).toLowerCase().contains(q);
         }).take(40);
       },
