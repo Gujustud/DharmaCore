@@ -61,6 +61,17 @@ String materialLabelCodeForSticker(String labelCode) {
   return bare.substring(0, bare.length - 1);
 }
 
+/// True when [query] matches a stored or sticker-form label code
+/// (`P-W83EX`, `PW83EX`, `PW83E`).
+bool materialLabelCodeMatchesQuery(String labelCode, String query) {
+  final q = query.trim().toLowerCase().replaceAll('-', '');
+  if (q.isEmpty) return false;
+  final bare = labelCode.toLowerCase().replaceAll('-', '');
+  if (bare.contains(q)) return true;
+  final sticker = materialLabelCodeForSticker(labelCode).toLowerCase();
+  return sticker.contains(q);
+}
+
 /// Heat/lot line for stickers (shown after the P-code when present).
 String? materialHeatLotForSticker(String? heatLot) {
   final t = (heatLot ?? '').trim();

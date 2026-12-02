@@ -3071,6 +3071,39 @@ class PocketBaseService {
     }
   }
 
+  /// Sticker / label codes keyed by material id (for Material list search).
+  /// Includes full stored codes and the shortened sticker form (`P-W83EX` → `PW83E`).
+  Future<Map<String, List<String>>> getMaterialLabelCodesByMaterialId() async {
+    try {
+      final records = await pb.collection('material_pieces').getFullList(
+        filter: 'label_code != ""',
+      );
+      final map = <String, List<String>>{};
+      for (final r in records) {
+        final mid = r.data['material']?.toString() ?? '';
+        final code = (r.data['label_code'] ?? '').toString().trim();
+        if (mid.isEmpty || code.isEmpty) continue;
+        final list = map.putIfAbsent(mid, () => <String>[]);
+        void add(String value) {
+          final t = value.trim();
+          if (t.isEmpty) return;
+          final exists = list.any((x) => x.toLowerCase() == t.toLowerCase());
+          if (!exists) list.add(t);
+        }
+
+        final bare = code.replaceAll('-', '');
+        add(code);
+        add(bare);
+        // Same shorten as materialLabelCodeForSticker (avoid UI import cycle).
+        if (bare.length > 2) add(bare.substring(0, bare.length - 1));
+      }
+      return map;
+    } catch (e) {
+      print('Error getting material label codes: $e');
+      rethrow;
+    }
+  }
+
   /// Material purchase lines that have a heat/lot (for job lot picker).
   Future<List<dynamic>> getMaterialLotsForPicker() async {
     try {

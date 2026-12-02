@@ -34,6 +34,8 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
   List<ShopMaterial> _filtered = [];
   /// materialId → distinct heat/lot values from purchase lines.
   Map<String, List<String>> _lotsByMaterialId = {};
+  /// materialId → sticker / label codes from material_pieces (search).
+  Map<String, List<String>> _labelCodesByMaterialId = {};
   /// Materials with at least one on-shelf piece (length > 0).
   Set<String> _onShelfMaterialIds = {};
   bool _onShelfIdsUnavailable = false;
@@ -71,16 +73,24 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
       final pb = PocketBaseService();
       final materialsFuture = pb.getMaterials();
       final lotsFuture = pb.getMaterialHeatLotsByMaterialId();
+      final labelCodesFuture = pb.getMaterialLabelCodesByMaterialId();
       final pendingReceiveFuture = pb.getMaterialIdsPendingReceiveStock(
         fromDate: kReceiveStockFromDate,
       );
       Set<String> onShelfIds = {};
       var onShelfUnavailable = false;
+      Map<String, List<String>> labelCodes = {};
       try {
         onShelfIds = await pb.getOnShelfMaterialIds();
       } catch (_) {
         // material_pieces may not exist on this host yet.
         onShelfUnavailable = true;
+      }
+      try {
+        labelCodes = await labelCodesFuture;
+      } catch (_) {
+        // Same collection; leave codes empty so search still works on grade/size/lot.
+        labelCodes = {};
       }
       final records = await materialsFuture;
       final lots = await lotsFuture;
@@ -89,6 +99,7 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
       setState(() {
         _materials = list;
         _lotsByMaterialId = lots;
+        _labelCodesByMaterialId = labelCodes;
         _onShelfMaterialIds = onShelfIds;
         _onShelfIdsUnavailable = onShelfUnavailable;
         _pendingReceiveMaterialIds = pendingReceive;
@@ -124,8 +135,9 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
 
   Future<void> _refreshOnShelfIds() async {
     if (_onShelfIdsUnavailable) return;
+    final pb = PocketBaseService();
     try {
-      final ids = await PocketBaseService().getOnShelfMaterialIds();
+      final ids = await pb.getOnShelfMaterialIds();
       if (!mounted) return;
       setState(() {
         _onShelfMaterialIds = ids;
@@ -133,6 +145,16 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
       });
     } catch (_) {
       // Keep previous snapshot; detail pane still refreshes from pieces.
+    }
+    try {
+      final codes = await pb.getMaterialLabelCodesByMaterialId();
+      if (!mounted) return;
+      setState(() {
+        _labelCodesByMaterialId = codes;
+        _syncFilter(_searchController.text);
+      });
+    } catch (_) {
+      // Keep previous sticker index.
     }
   }
 
@@ -153,12 +175,21 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
   List<String> _lotsFor(ShopMaterial m) =>
       _lotsByMaterialId[m.id] ?? const <String>[];
 
+  List<String> _labelCodesFor(ShopMaterial m) =>
+      _labelCodesByMaterialId[m.id] ?? const <String>[];
+
   String? _firstMatchingLot(ShopMaterial m, String queryLower) {
     if (queryLower.isEmpty) return null;
     for (final lot in _lotsFor(m)) {
       if (lot.toLowerCase().contains(queryLower)) return lot;
     }
     return null;
+  }
+
+  bool _materialMatchesLabelCode(ShopMaterial m, String query) {
+    return _labelCodesFor(m).any(
+      (code) => materialLabelCodeMatchesQuery(code, query),
+    );
   }
 
   void _syncFilter(String query) {
@@ -186,7 +217,10 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
               )) {
         return true;
       }
-      return _lotsFor(m).any((lot) => lot.toLowerCase().contains(q));
+      if (_lotsFor(m).any((lot) => lot.toLowerCase().contains(q))) {
+        return true;
+      }
+      return _materialMatchesLabelCode(m, query);
     }).toList();
     String? highlight;
     for (final m in _filtered) {
@@ -542,11 +576,11 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
     Widget buildToolbar({required bool stacked}) {
       final search = InventoryListSearchField(
         controller: _searchController,
-        hintText: 'Search grade, size, or heat/lot…',
+        hintText: 'Search grade, size, heat/lot, or sticker…',
         onChanged: _applyFilter,
         decoration: inventoryListSearchDecoration(
           context,
-          hintText: 'Search grade, size, or heat/lot…',
+          hintText: 'Search grade, size, heat/lot, or sticker…',
         ).copyWith(
           suffixIcon: _searchController.text.isNotEmpty
               ? inventoryListSearchClearButton(
@@ -1149,10 +1183,19 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
                   scheme,
                   title: 'On shelf',
                   detail: _onHandSummary(),
-                  action: TextButton.icon(
+                  action: FilledButton.icon(
                     onPressed: () => _addStock(selected),
                     icon: const Icon(Icons.add, size: 18),
                     label: const Text('Add stock'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: scheme.primary,
+                      foregroundColor: scheme.onPrimary,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      visualDensity: VisualDensity.compact,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1461,6 +1504,50 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
     await _refreshOnShelfIds();
   }
 
+  Future<void> _duplicatePiece(
+    ShopMaterial material,
+    MaterialPiece piece,
+  ) async {
+    try {
+      final created = await PocketBaseService().createMaterialPiece(
+        materialId: material.id,
+        lengthIn: piece.lengthIn,
+        source: piece.source,
+        locationNote: piece.locationNote,
+        heatLot: piece.heatLot,
+        purchaseItemId: piece.purchaseItemId,
+        notes: piece.notes,
+      );
+      final newPiece = MaterialPiece.fromRecord(created);
+      if (_selected != null) {
+        await _selectMaterial(_selected!);
+      }
+      await _refreshOnShelfIds();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Duplicated as ${materialLabelCodeForSticker(newPiece.labelCode)}',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+      await printOrPreviewMaterialLabel(
+        context,
+        material: material,
+        piece: newPiece,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Duplicate failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   Future<void> _scrapPiece(ShopMaterial material, MaterialPiece piece) async {
     final ok = await showScrapMaterialPieceDialog(
       context,
@@ -1553,6 +1640,8 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
           onSelected: (value) {
             if (value == 'edit') {
               _editPiece(material, piece);
+            } else if (value == 'duplicate') {
+              _duplicatePiece(material, piece);
             } else if (value == 'scrap') {
               _scrapPiece(material, piece);
             }
@@ -1563,6 +1652,14 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
               child: ListTile(
                 leading: Icon(Icons.edit_outlined),
                 title: Text('Edit piece'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+            const PopupMenuItem(
+              value: 'duplicate',
+              child: ListTile(
+                leading: Icon(Icons.copy_outlined),
+                title: Text('Duplicate piece'),
                 contentPadding: EdgeInsets.zero,
               ),
             ),
