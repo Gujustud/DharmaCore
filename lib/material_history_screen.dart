@@ -27,6 +27,17 @@ class MaterialHistoryScreen extends StatefulWidget {
 
 class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
     with AutoOpenDrawerMixin {
+  /// Matches the piece-row Cut control width so Add stock can share its left edge.
+  static const double _pieceCutButtonWidth = 72;
+
+  /// Gap + print + ⋮ + piece-row end padding after Cut.
+  static const double _pieceAfterCutWidth =
+      4 + kMinInteractiveDimension + kMinInteractiveDimension + 4;
+
+  /// Add stock spans Cut through the trailing icons (left-aligned with Cut).
+  static const double _addStockButtonWidth =
+      _pieceCutButtonWidth + _pieceAfterCutWidth;
+
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final _searchController = TextEditingController();
 
@@ -1183,12 +1194,11 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
                   scheme,
                   title: 'On shelf',
                   detail: _onHandSummary(),
-                  // Inset so the button's right edge lines up with Cut
-                  // (print + ⋮ sit to the right of Cut on each piece row).
-                  action: Padding(
-                    padding: const EdgeInsets.only(
-                      right: 4 + kMinInteractiveDimension * 2 + 4,
-                    ),
+                  // Same trailing footprint as piece rows (Cut + print + ⋮) so
+                  // the left edge lines up with Cut; History-sized height.
+                  action: SizedBox(
+                    width: _addStockButtonWidth,
+                    height: 40,
                     child: FilledButton.icon(
                       onPressed: () => _addStock(selected),
                       icon: const Icon(Icons.add, size: 18),
@@ -1196,7 +1206,6 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
                       style: FilledButton.styleFrom(
                         backgroundColor: scheme.primary,
                         foregroundColor: scheme.onPrimary,
-                        // Match History (OutlinedButton.icon) size/padding.
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         minimumSize: const Size(0, 40),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1630,6 +1639,8 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
           style: OutlinedButton.styleFrom(
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.symmetric(horizontal: 16),
+            minimumSize: const Size(_pieceCutButtonWidth, 0),
+            fixedSize: const Size(_pieceCutButtonWidth, 36),
           ),
           child: const Text('Cut'),
         ),
