@@ -1183,17 +1183,26 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
                   scheme,
                   title: 'On shelf',
                   detail: _onHandSummary(),
-                  action: FilledButton.icon(
-                    onPressed: () => _addStock(selected),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add stock'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.primary,
-                      foregroundColor: scheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      visualDensity: VisualDensity.compact,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                  // Inset so the button's right edge lines up with Cut
+                  // (print + ⋮ sit to the right of Cut on each piece row).
+                  action: Padding(
+                    padding: const EdgeInsets.only(
+                      right: 4 + kMinInteractiveDimension * 2 + 4,
+                    ),
+                    child: FilledButton.icon(
+                      onPressed: () => _addStock(selected),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add stock'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.primary,
+                        foregroundColor: scheme.onPrimary,
+                        // Match History (OutlinedButton.icon) size/padding.
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        minimumSize: const Size(0, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                     ),
                   ),
