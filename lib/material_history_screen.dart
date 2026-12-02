@@ -30,14 +30,6 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
   /// Matches the piece-row Cut control width so Add stock can share its left edge.
   static const double _pieceCutButtonWidth = 72;
 
-  /// Gap + print + ⋮ + piece-row end padding after Cut.
-  static const double _pieceAfterCutWidth =
-      4 + kMinInteractiveDimension + kMinInteractiveDimension + 4;
-
-  /// Trailing actions column (Cut through ⋮) — Add stock sits at its left edge.
-  static const double _pieceActionsColumnWidth =
-      _pieceCutButtonWidth + _pieceAfterCutWidth;
-
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final _searchController = TextEditingController();
 
@@ -1194,32 +1186,7 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
                   scheme,
                   title: 'On shelf',
                   detail: _onHandSummary(),
-                  // Column width matches Cut+print+⋮; button is History-sized and
-                  // left-aligned so its left edge lines up with Cut (not stretched).
-                  action: SizedBox(
-                    width: _pieceActionsColumnWidth,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
-                        height: 40,
-                        child: FilledButton.icon(
-                          onPressed: () => _addStock(selected),
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('Add stock'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: scheme.primary,
-                            foregroundColor: scheme.onPrimary,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            minimumSize: const Size(0, 40),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  action: _buildAddStockHeaderAction(scheme, selected),
                 ),
                 const SizedBox(height: 8),
                 if (_onShelfPieces.isEmpty)
@@ -1334,6 +1301,57 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
       return Text('No purchase price yet', style: labelStyle);
     }
     return Wrap(spacing: 20, runSpacing: 4, children: facts);
+  }
+
+  /// Add stock sized to the piece-row actions: left = Cut, right = ⋮.
+  /// Width comes from an invisible copy of Cut + print + menu (same widgets).
+  Widget _buildAddStockHeaderAction(
+    ColorScheme scheme,
+    ShopMaterial selected,
+  ) {
+    final measure = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(width: _pieceCutButtonWidth, height: 36),
+        const SizedBox(width: 4),
+        IconButton(
+          onPressed: () {},
+          icon: const Icon(Icons.print_outlined, size: 20),
+        ),
+        PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert, size: 20),
+          itemBuilder: (_) => const [],
+        ),
+      ],
+    );
+
+    return Padding(
+      // Same end inset as piece rows (`fromLTRB(..., 4, ...)`).
+      padding: const EdgeInsets.only(right: 4),
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          Opacity(opacity: 0, child: IgnorePointer(child: measure)),
+          Positioned.fill(
+            child: FilledButton.icon(
+              onPressed: () => _addStock(selected),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add stock'),
+              style: FilledButton.styleFrom(
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                minimumSize: const Size(0, 40),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _sectionHeader(
