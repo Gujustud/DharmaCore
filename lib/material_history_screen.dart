@@ -34,8 +34,8 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
   static const double _pieceAfterCutWidth =
       4 + kMinInteractiveDimension + kMinInteractiveDimension + 4;
 
-  /// Add stock spans Cut through the trailing icons (left-aligned with Cut).
-  static const double _addStockButtonWidth =
+  /// Trailing actions column (Cut through ⋮) — Add stock sits at its left edge.
+  static const double _pieceActionsColumnWidth =
       _pieceCutButtonWidth + _pieceAfterCutWidth;
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -1194,23 +1194,28 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
                   scheme,
                   title: 'On shelf',
                   detail: _onHandSummary(),
-                  // Same trailing footprint as piece rows (Cut + print + ⋮) so
-                  // the left edge lines up with Cut; History-sized height.
+                  // Column width matches Cut+print+⋮; button is History-sized and
+                  // left-aligned so its left edge lines up with Cut (not stretched).
                   action: SizedBox(
-                    width: _addStockButtonWidth,
-                    height: 40,
-                    child: FilledButton.icon(
-                      onPressed: () => _addStock(selected),
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Add stock'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: scheme.primary,
-                        foregroundColor: scheme.onPrimary,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        minimumSize: const Size(0, 40),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                    width: _pieceActionsColumnWidth,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        height: 40,
+                        child: FilledButton.icon(
+                          onPressed: () => _addStock(selected),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Add stock'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: scheme.primary,
+                            foregroundColor: scheme.onPrimary,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            minimumSize: const Size(0, 40),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
                         ),
                       ),
                     ),
