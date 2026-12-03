@@ -72,11 +72,11 @@ class LabelPrintService {
   static const double tapeHeightMm12 = 12;
   static const double _dpi = 360;
 
-  /// Fixed along-tape length for the Windows / Chrome → Brother print path.
+  /// Minimum along-tape length for the Windows / Chrome → Brother print path.
   ///
-  /// Set the P910BT Printing Preferences **Length** once to this value (and
-  /// paper **18 mm**). The PDF page is always this long; long stickers scale
-  /// down to fit so the QR is never cropped by the driver Length setting.
+  /// Set P910BT paper to **18 mm**. Prefer Length **automatic** (or at least
+  /// this long). Pages scale to **tape height only** (same physical type size
+  /// as the tablet); longer tool names get a longer page instead of shrinking.
   static const double targetLabelLengthMm = 70;
 
   /// Along-tape length for 12mm tool-tag stickers (Chrome → Brother).
@@ -426,6 +426,42 @@ class LabelPrintService {
     );
   }
 
+  /// Layout one label PNG for PDF: fill tape height; length grows with content.
+  static ({
+    PdfPageFormat page,
+    double drawW,
+    double drawH,
+    double pageW,
+    double pageH,
+  }) _webLabelLayout(
+    Uint8List pngBytes, {
+    required double tapeHeightMm,
+    required double minLengthMm,
+  }) {
+    final defaultH = tapeHeightMm <= 12.5 ? labelHeightPx12mm : labelHeightPx;
+    final decoded = img.decodePng(pngBytes);
+    final srcW = (decoded?.width ?? maxLabelWidthPx).toDouble();
+    final srcH = (decoded?.height ?? defaultH).toDouble().clamp(1.0, 10000.0);
+    final pageH = tapeHeightMm * PdfPageFormat.mm;
+    // Height-only scale — same physical type size as Android BT (tablet).
+    final scale = pageH / srcH;
+    final drawW = srcW * scale;
+    final drawH = pageH;
+    final contentMm = drawW / PdfPageFormat.mm;
+    final lengthMm = math.max(minLengthMm, contentMm);
+    final page = _labelPageFormat(
+      tapeHeightMm: tapeHeightMm,
+      lengthMm: lengthMm,
+    );
+    return (
+      page: page,
+      drawW: drawW,
+      drawH: drawH,
+      pageW: page.width,
+      pageH: page.height,
+    );
+  }
+
   /// Wrap PNG in a PDF for the browser → Brother print dialog.
   /// [copies] > 1 adds one page per sticker (half-cut is a driver setting on web).
   static Future<Uint8List> _pngAsLabelPdf(
@@ -434,35 +470,26 @@ class LabelPrintService {
     double lengthMm = targetLabelLengthMm,
     int copies = 1,
   }) async {
-    final page = _labelPageFormat(
+    final layout = _webLabelLayout(
+      pngBytes,
       tapeHeightMm: tapeHeightMm,
-      lengthMm: lengthMm,
+      minLengthMm: lengthMm,
     );
-    final pageW = page.width;
-    final pageH = page.height;
-    final decoded = img.decodePng(pngBytes);
-    final defaultH = tapeHeightMm <= 12.5 ? labelHeightPx12mm : labelHeightPx;
-    final srcW = (decoded?.width ?? maxLabelWidthPx).toDouble();
-    final srcH = (decoded?.height ?? defaultH).toDouble();
-    final scale = math.min(pageW / srcW, pageH / srcH);
-    final drawW = srcW * scale;
-    final drawH = srcH * scale;
-
     final doc = pw.Document();
     final image = pw.MemoryImage(pngBytes);
     final n = copies.clamp(1, 99);
     for (var i = 0; i < n; i++) {
       doc.addPage(
         pw.Page(
-          pageFormat: page,
+          pageFormat: layout.page,
           margin: pw.EdgeInsets.zero,
           build: (_) => pw.Container(
-            width: pageW,
-            height: pageH,
+            width: layout.pageW,
+            height: layout.pageH,
             alignment: pw.Alignment.centerLeft,
             child: pw.SizedBox(
-              width: drawW,
-              height: drawH,
+              width: layout.drawW,
+              height: layout.drawH,
               child: pw.Image(image, fit: pw.BoxFit.fill),
             ),
           ),
@@ -547,38 +574,31 @@ class LabelPrintService {
   }
 
   /// One PDF page per label PNG (desktop Chrome → Brother).
+  /// Each page fills tape height; along-tape length follows content (no shrink).
   static Future<Uint8List> _pngsAsLabelPdf(
     List<Uint8List> pngBytesList, {
     double tapeHeightMm = tapeHeightMm18,
     double lengthMm = targetLabelLengthMm,
   }) async {
-    final page = _labelPageFormat(
-      tapeHeightMm: tapeHeightMm,
-      lengthMm: lengthMm,
-    );
-    final pageW = page.width;
-    final pageH = page.height;
-    final defaultH = tapeHeightMm <= 12.5 ? labelHeightPx12mm : labelHeightPx;
     final doc = pw.Document();
     for (final pngBytes in pngBytesList) {
-      final decoded = img.decodePng(pngBytes);
-      final srcW = (decoded?.width ?? maxLabelWidthPx).toDouble();
-      final srcH = (decoded?.height ?? defaultH).toDouble();
-      final scale = math.min(pageW / srcW, pageH / srcH);
-      final drawW = srcW * scale;
-      final drawH = srcH * scale;
+      final layout = _webLabelLayout(
+        pngBytes,
+        tapeHeightMm: tapeHeightMm,
+        minLengthMm: lengthMm,
+      );
       final image = pw.MemoryImage(pngBytes);
       doc.addPage(
         pw.Page(
-          pageFormat: page,
+          pageFormat: layout.page,
           margin: pw.EdgeInsets.zero,
           build: (_) => pw.Container(
-            width: pageW,
-            height: pageH,
+            width: layout.pageW,
+            height: layout.pageH,
             alignment: pw.Alignment.centerLeft,
             child: pw.SizedBox(
-              width: drawW,
-              height: drawH,
+              width: layout.drawW,
+              height: layout.drawH,
               child: pw.Image(image, fit: pw.BoxFit.fill),
             ),
           ),
