@@ -204,7 +204,6 @@ class _BatchBinLabelPrintScreenState extends State<BatchBinLabelPrintScreen>
   Widget build(BuildContext context) {
     return WorkspaceScaffold(
       scaffoldKey: _scaffoldKey,
-      currentRouteId: WorkspaceRoutes.settings,
       appBar: AppBar(
         title: const Text('Batch bin labels'),
         leading: workspaceMenuLeading(_scaffoldKey),
