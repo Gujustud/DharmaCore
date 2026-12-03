@@ -229,9 +229,99 @@ class LabelPrintService {
     return fallback;
   }
 
+  static TextStyle _binLabelTextStyle(double fontSize) => TextStyle(
+        fontFamily: 'NotoSans',
+        fontWeight: FontWeight.w700,
+        fontSize: fontSize,
+        color: const Color(0xFF000000),
+        height: 1.1,
+      );
+
+  static double _measureLabelLine(String text, double fontSize) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: _binLabelTextStyle(fontSize)),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    return painter.width;
+  }
+
+  /// Split [name] into at most 2 lines that fit [maxWidth] at [fontSize].
+  /// Prefers breaks at space / underscore (common in tool names).
+  static List<String> _wrapToolNameTwoLines(
+    String name,
+    double fontSize,
+    double maxWidth,
+  ) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return [''];
+    if (_measureLabelLine(trimmed, fontSize) <= maxWidth) return [trimmed];
+
+    final breakAt = <int>{};
+    for (var i = 1; i < trimmed.length; i++) {
+      final ch = trimmed[i];
+      final prev = trimmed[i - 1];
+      if (ch == ' ' || ch == '_' || prev == '_' || prev == ' ' || prev == '-') {
+        breakAt.add(i);
+      }
+    }
+    if (breakAt.isEmpty) {
+      breakAt.add((trimmed.length / 2).round().clamp(1, trimmed.length - 1));
+    }
+
+    String? best1;
+    String? best2;
+    var bestScore = -1.0;
+    for (final i in breakAt) {
+      final a = trimmed.substring(0, i).trim();
+      var b = trimmed.substring(i).trim();
+      if (a.isEmpty || b.isEmpty) continue;
+      if (_measureLabelLine(a, fontSize) > maxWidth) continue;
+      if (_measureLabelLine(b, fontSize) > maxWidth) {
+        // Ellipsis line 2 until it fits.
+        while (b.length > 1 &&
+            _measureLabelLine('$b…', fontSize) > maxWidth) {
+          b = b.substring(0, b.length - 1);
+        }
+        b = '$b…';
+        if (_measureLabelLine(b, fontSize) > maxWidth) continue;
+      }
+      // Prefer a balanced split that uses the width well.
+      final w1 = _measureLabelLine(a, fontSize);
+      final w2 = _measureLabelLine(b, fontSize);
+      final score = math.min(w1, w2) - (w1 - w2).abs() * 0.15;
+      if (score > bestScore) {
+        bestScore = score;
+        best1 = a;
+        best2 = b;
+      }
+    }
+
+    if (best1 != null && best2 != null) return [best1, best2];
+
+    // Hard mid split + ellipsis fallback.
+    var cut = (trimmed.length / 2).floor().clamp(1, trimmed.length - 1);
+    var a = trimmed.substring(0, cut).trim();
+    var b = trimmed.substring(cut).trim();
+    while (a.isNotEmpty && _measureLabelLine(a, fontSize) > maxWidth) {
+      a = a.substring(0, a.length - 1);
+    }
+    while (b.isNotEmpty && _measureLabelLine('$b…', fontSize) > maxWidth) {
+      b = b.substring(0, b.length - 1);
+    }
+    if (b.isNotEmpty) b = '$b…';
+    return [
+      a.isEmpty ? '…' : a,
+      b.isEmpty ? '…' : b,
+    ];
+  }
+
   /// Generate label as PNG bytes: BIN + tool name + QR.
   /// Renders bundled NotoSans into a bitmap — Brother PT Bluetooth is raster-only
   /// (no live font/text commands for freeform labels).
+  ///
+  /// Layout fits a [targetLabelLengthMm] sticker at tape height: **BIN** (and QR)
+  /// stay full size; the tool **name** wraps to 2 lines and shrinks if needed.
   static Future<Uint8List> generateLabelImage({
     required String toolName,
     required String binCode,
@@ -246,14 +336,17 @@ class LabelPrintService {
     final rightMargin = math.max(6, (16 * s).round());
     final qrVerticalMargin = math.max(2, (4 * s).round());
     final gap = math.max(16.0, 72.0 * s);
-    const toolMaxCharsPerLine = 26;
-    // Size as a fraction of tape bitmap height so P710 (108) and P910 (256)
-    // print the same physical fill. Absolute px (e.g. 38) only works on one
-    // canvas and looks tiny on the other / when the SDK scales the bitmap.
-    // Text stays top-aligned via edgePad (see paint below).
+    // Full-size BIN; name starts large and may shrink to fit Length budget.
     final binFontSize = math.max(22.0, imageHeight * 0.36);
-    final nameFontSize = math.max(18.0, imageHeight * 0.28);
+    final nameFontMax = math.max(18.0, imageHeight * 0.28);
+    final nameFontMin = math.max(11.0, imageHeight * 0.14);
     final edgePad = math.max(2.0, imageHeight * 0.05);
+
+    // Max along-tape px for Windows Length (70mm) at this tape height.
+    final maxAlongPx = math.max(
+      80,
+      (imageHeight * targetLabelLengthMm / tapeHeightMm18).round(),
+    );
 
     final qrMaxSide = imageHeight - 2 * qrVerticalMargin;
 
@@ -272,69 +365,59 @@ class LabelPrintService {
     final qrY = (imageHeight - qrSize) / 2;
 
     final binLine = 'BIN: $binNumber';
-    final nameLines = <String>[];
-    if (toolName.length <= toolMaxCharsPerLine) {
-      nameLines.add(toolName);
-    } else {
-      final first = toolName.substring(0, toolMaxCharsPerLine + 1);
-      final lastSpace = first.lastIndexOf(' ');
-      final splitAt = (lastSpace > 0) ? lastSpace : toolMaxCharsPerLine;
-      nameLines.add(toolName.substring(0, splitAt).trim());
-      nameLines.add(toolName.substring(splitAt).trim());
-      if (nameLines.last.length > toolMaxCharsPerLine) {
-        nameLines[nameLines.length - 1] =
-            '${nameLines.last.substring(0, toolMaxCharsPerLine - 3)}...';
-      }
-    }
-
-    // One TextPainter so BIN + name are a single stacked paragraph.
-    final textPainter = TextPainter(
-      text: TextSpan(
-        children: [
-          TextSpan(
-            text: binLine,
-            style: TextStyle(
-              fontFamily: 'NotoSans',
-              fontWeight: FontWeight.w700,
-              fontSize: binFontSize,
-              color: const Color(0xFF000000),
-              height: 1.1,
-            ),
-          ),
-          for (final line in nameLines)
-            TextSpan(
-              text: '\n$line',
-              style: TextStyle(
-                fontFamily: 'NotoSans',
-                fontWeight: FontWeight.w700,
-                fontSize: nameFontSize,
-                color: const Color(0xFF000000),
-                height: 1.1,
-              ),
-            ),
-        ],
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1 + nameLines.length,
-    )..layout(maxWidth: maxLabelWidthPx.toDouble());
-
-    // Keep the QR fully on-canvas: text may ellipsis, never push QR off the right.
     final reserved = leftMargin + gap + qrSize + rightMargin;
-    final textMax = math.max(40.0, maxLabelWidthPx - reserved);
-    if (textPainter.width > textMax) {
-      textPainter.layout(maxWidth: textMax);
+    final textMax = math.max(40.0, maxAlongPx - reserved);
+
+    final binPainter = TextPainter(
+      text: TextSpan(text: binLine, style: _binLabelTextStyle(binFontSize)),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout(maxWidth: textMax);
+    final binBlockH = binPainter.height;
+    final nameAvailH =
+        math.max(8.0, imageHeight - edgePad - binBlockH - edgePad);
+
+    var nameFontSize = nameFontMax;
+    var nameLines = <String>[toolName.trim()];
+    late TextPainter namePainter;
+    for (var attempt = 0; attempt < 24; attempt++) {
+      nameLines = _wrapToolNameTwoLines(toolName, nameFontSize, textMax);
+      namePainter = TextPainter(
+        text: TextSpan(
+          children: [
+            for (var i = 0; i < nameLines.length; i++)
+              TextSpan(
+                text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
+                style: _binLabelTextStyle(nameFontSize),
+              ),
+          ],
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: nameLines.length,
+      )..layout(maxWidth: textMax);
+      final widthOk = namePainter.width <= textMax + 0.5;
+      final heightOk = namePainter.height <= nameAvailH + 0.5;
+      if (widthOk && heightOk) break;
+      if (nameFontSize <= nameFontMin + 0.05) break;
+      nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
     }
-    final textCol = textPainter.width;
+
+    final textCol = math.max(binPainter.width, namePainter.width);
     final computedWidth =
         (leftMargin + textCol + gap + qrSize + rightMargin).ceil();
-    final imageWidth = width ?? computedWidth;
+    // Never exceed the Length budget — name already shrank to fit.
+    final imageWidth = width ?? math.min(computedWidth, maxAlongPx);
 
     return _canvasLabelToPng(
       imageWidth: imageWidth,
       imageHeight: imageHeight,
       rightPad: rightMargin,
       paint: (canvas) {
-        textPainter.paint(canvas, Offset(leftMargin, edgePad));
+        binPainter.paint(canvas, Offset(leftMargin, edgePad));
+        namePainter.paint(
+          canvas,
+          Offset(leftMargin, edgePad + binBlockH),
+        );
         _paintQr(
           canvas,
           qrImage: qrImage,
