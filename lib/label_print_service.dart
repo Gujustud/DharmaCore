@@ -245,8 +245,9 @@ class LabelPrintService {
     final gap = math.max(16.0, 72.0 * s);
     const toolMaxCharsPerLine = 26;
     // Fixed sizes so every bin tag matches on P710 and P910.
-    const binFontSize = 26.0;
-    const nameFontSize = 22.0;
+    // Text stays top-aligned via edgePad (see paint below).
+    const binFontSize = 38.0;
+    const nameFontSize = 30.0;
     final edgePad = math.max(2.0, imageHeight * 0.05);
 
     final qrMaxSide = imageHeight - 2 * qrVerticalMargin;
