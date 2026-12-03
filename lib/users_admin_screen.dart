@@ -18,7 +18,10 @@ class UsersAdminScreen extends StatefulWidget {
 
 class _UsersAdminScreenState extends State<UsersAdminScreen>
     with AutoOpenDrawerMixin {
-  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  @override
+  GlobalKey<ScaffoldState> get scaffoldKey => _scaffoldKey;
+
   List<RecordModel> _users = [];
   bool _loading = true;
   String? _error;
