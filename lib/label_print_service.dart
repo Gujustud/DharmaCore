@@ -322,6 +322,8 @@ class LabelPrintService {
   ///
   /// Layout fits a [targetLabelLengthMm] sticker at tape height: **BIN** (and QR)
   /// stay full size; the tool **name** wraps to 2 lines and shrinks if needed.
+  /// Canvas is always full Length: text left, QR hard-right (gap grows for
+  /// short names instead of packing QR beside the text).
   static Future<Uint8List> generateLabelImage({
     required String toolName,
     required String binCode,
@@ -335,18 +337,19 @@ class LabelPrintService {
     final leftMargin = math.max(6.0, 14.0 * s);
     final rightMargin = math.max(6, (16 * s).round());
     final qrVerticalMargin = math.max(2, (4 * s).round());
-    final gap = math.max(16.0, 72.0 * s);
+    final minGap = math.max(16.0, 72.0 * s);
     // Full-size BIN; name starts large and may shrink to fit Length budget.
     final binFontSize = math.max(22.0, imageHeight * 0.36);
     final nameFontMax = math.max(18.0, imageHeight * 0.28);
     final nameFontMin = math.max(11.0, imageHeight * 0.14);
     final edgePad = math.max(2.0, imageHeight * 0.05);
 
-    // Max along-tape px for Windows Length (70mm) at this tape height.
+    // Full along-tape px for Windows Length (70mm) at this tape height.
     final maxAlongPx = math.max(
       80,
       (imageHeight * targetLabelLengthMm / tapeHeightMm18).round(),
     );
+    final imageWidth = width ?? maxAlongPx;
 
     final qrMaxSide = imageHeight - 2 * qrVerticalMargin;
 
@@ -363,10 +366,11 @@ class LabelPrintService {
     final qrModulePixel = (qrMaxSide / qrModuleCount).floor().clamp(1, 40);
     final qrSize = qrModuleCount * qrModulePixel;
     final qrY = (imageHeight - qrSize) / 2;
+    // QR pinned to the far right of the Length sticker.
+    final qrX = (imageWidth - rightMargin - qrSize).toDouble();
 
     final binLine = 'BIN: $binNumber';
-    final reserved = leftMargin + gap + qrSize + rightMargin;
-    final textMax = math.max(40.0, maxAlongPx - reserved);
+    final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
     final binPainter = TextPainter(
       text: TextSpan(text: binLine, style: _binLabelTextStyle(binFontSize)),
@@ -402,12 +406,6 @@ class LabelPrintService {
       nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
     }
 
-    final textCol = math.max(binPainter.width, namePainter.width);
-    final computedWidth =
-        (leftMargin + textCol + gap + qrSize + rightMargin).ceil();
-    // Never exceed the Length budget — name already shrank to fit.
-    final imageWidth = width ?? math.min(computedWidth, maxAlongPx);
-
     return _canvasLabelToPng(
       imageWidth: imageWidth,
       imageHeight: imageHeight,
@@ -423,7 +421,7 @@ class LabelPrintService {
           qrImage: qrImage,
           moduleCount: qrModuleCount,
           modulePx: qrModulePixel,
-          originX: leftMargin + textCol + gap,
+          originX: qrX,
           originY: qrY,
         );
       },
