@@ -160,12 +160,17 @@ class _UsersAdminScreenState extends State<UsersAdminScreen>
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, i) {
                       final u = _users[i];
-                      final email = u.getStringValue('email');
-                      final name = u.getStringValue('name');
+                      final email = u.getStringValue('email').trim();
+                      final name = u.getStringValue('name').trim();
                       final role = u.getStringValue('role');
                       final isAdmin = u.data['is_admin'] == true;
+                      // PB hides email unless emailVisibility — fall back to name/id.
+                      final title = email.isNotEmpty
+                          ? email
+                          : (name.isNotEmpty ? name : u.id);
                       final subtitle = [
-                        if (name.trim().isNotEmpty) name.trim(),
+                        if (email.isNotEmpty && name.isNotEmpty) name,
+                        if (email.isEmpty && name.isEmpty) 'email hidden',
                         if (role.isNotEmpty) role,
                         if (isAdmin) 'admin',
                       ].join(' · ');
@@ -175,7 +180,7 @@ class _UsersAdminScreenState extends State<UsersAdminScreen>
                             isAdmin ? Icons.shield : Icons.person_outline,
                             color: Theme.of(context).colorScheme.primary,
                           ),
-                          title: Text(email),
+                          title: Text(title),
                           subtitle: subtitle.isEmpty ? null : Text(subtitle),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,

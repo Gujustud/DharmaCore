@@ -1493,6 +1493,8 @@ class PocketBaseService {
       body['password'] = password;
       body['passwordConfirm'] = password;
     }
+    // So other admins can see this account's email in Settings → Users.
+    body['emailVisibility'] = true;
     if (sectionFlags != null) {
       for (final e in sectionFlags.entries) {
         body[e.key] = e.value;
