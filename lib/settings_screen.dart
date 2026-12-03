@@ -9,6 +9,7 @@ import 'tool_import_config_screen.dart'; // NEW
 import 'quote_management_settings_screen.dart';
 import 'email_ingest_settings_screen.dart';
 import 'users_admin_screen.dart';
+import 'batch_bin_label_print_screen.dart';
 import 'app_theme.dart';
 import 'theme_controller.dart';
 import 'drawer_behavior.dart';
@@ -508,6 +509,24 @@ class _SettingsScreenState extends State<SettingsScreen> with AutoOpenDrawerMixi
                         subtitle: const Text('Display all items menu option in drawer'),
                         value: _showAllInventoryInMenu,
                         onChanged: _updateShowAllInventory,
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.print, color: Colors.blue),
+                        title: const Text('Batch bin labels'),
+                        subtitle: const Text(
+                          'Print a range of bin tags (e.g. 170–200) to the P910',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const BatchBinLabelPrintScreen(),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),

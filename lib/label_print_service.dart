@@ -472,6 +472,15 @@ class LabelPrintService {
     return doc.save();
   }
 
+  /// Leaf bin number from a path bin code (`A-A-1-191` → `191`).
+  static int? leafBinNumber(String binCode) {
+    final last = binCode.contains('-')
+        ? binCode.substring(binCode.lastIndexOf('-') + 1)
+        : binCode;
+    final digits = RegExp(r'\d+').firstMatch(last.trim())?.group(0);
+    return digits == null ? null : int.tryParse(digits);
+  }
+
   /// Send tool bin label (Android or web system print) — 18mm tape.
   static Future<void> printLabel({
     required String toolName,
@@ -484,6 +493,99 @@ class LabelPrintService {
       height: height,
     );
     await sendLabelPng(pngBytes, jobName: 'tool-$binCode');
+  }
+
+  /// Batch bin labels. Web/desktop: **one** multi-page PDF → single print
+  /// dialog (pick P910). Android: sequential Bluetooth jobs.
+  static Future<void> printBinLabelsBatch(
+    List<({String toolName, String binCode})> labels, {
+    void Function(int done, int total)? onProgress,
+  }) async {
+    if (labels.isEmpty) return;
+    final height = await preferredLabelHeightPx(tapeHeightMm: tapeHeightMm18);
+    final pngs = <Uint8List>[];
+    for (var i = 0; i < labels.length; i++) {
+      final item = labels[i];
+      pngs.add(
+        await generateLabelImage(
+          toolName: item.toolName,
+          binCode: item.binCode,
+          height: height,
+        ),
+      );
+      onProgress?.call(i + 1, labels.length);
+    }
+
+    final first = leafBinNumber(labels.first.binCode) ?? labels.first.binCode;
+    final last = leafBinNumber(labels.last.binCode) ?? labels.last.binCode;
+    final jobName = 'bins-$first-$last';
+
+    if (kIsWeb || !androidUseBrotherSdk) {
+      final format = _labelPageFormat(
+        tapeHeightMm: tapeHeightMm18,
+        lengthMm: targetLabelLengthMm,
+      );
+      await Printing.layoutPdf(
+        name: jobName,
+        format: format,
+        onLayout: (_) => _pngsAsLabelPdf(
+          pngs,
+          tapeHeightMm: tapeHeightMm18,
+          lengthMm: targetLabelLengthMm,
+        ),
+      );
+      return;
+    }
+
+    for (var i = 0; i < pngs.length; i++) {
+      await sendLabelPng(
+        pngs[i],
+        jobName: 'tool-${labels[i].binCode}',
+        halfCut: i < pngs.length - 1,
+      );
+    }
+  }
+
+  /// One PDF page per label PNG (desktop Chrome → Brother).
+  static Future<Uint8List> _pngsAsLabelPdf(
+    List<Uint8List> pngBytesList, {
+    double tapeHeightMm = tapeHeightMm18,
+    double lengthMm = targetLabelLengthMm,
+  }) async {
+    final page = _labelPageFormat(
+      tapeHeightMm: tapeHeightMm,
+      lengthMm: lengthMm,
+    );
+    final pageW = page.width;
+    final pageH = page.height;
+    final defaultH = tapeHeightMm <= 12.5 ? labelHeightPx12mm : labelHeightPx;
+    final doc = pw.Document();
+    for (final pngBytes in pngBytesList) {
+      final decoded = img.decodePng(pngBytes);
+      final srcW = (decoded?.width ?? maxLabelWidthPx).toDouble();
+      final srcH = (decoded?.height ?? defaultH).toDouble();
+      final scale = math.min(pageW / srcW, pageH / srcH);
+      final drawW = srcW * scale;
+      final drawH = srcH * scale;
+      final image = pw.MemoryImage(pngBytes);
+      doc.addPage(
+        pw.Page(
+          pageFormat: page,
+          margin: pw.EdgeInsets.zero,
+          build: (_) => pw.Container(
+            width: pageW,
+            height: pageH,
+            alignment: pw.Alignment.centerLeft,
+            child: pw.SizedBox(
+              width: drawW,
+              height: drawH,
+              child: pw.Image(image, fit: pw.BoxFit.fill),
+            ),
+          ),
+        ),
+      );
+    }
+    return doc.save();
   }
 
   /// 12mm (~1/2") holder-tag sticker: tool name + LBH/TL lines.
