@@ -206,7 +206,7 @@ class _BatchBinLabelPrintScreenState extends State<BatchBinLabelPrintScreen>
       scaffoldKey: _scaffoldKey,
       appBar: AppBar(
         title: const Text('Batch bin labels'),
-        leading: workspaceMenuLeading(_scaffoldKey),
+        leading: workspaceMenuLeading(context),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
