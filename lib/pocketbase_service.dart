@@ -1467,6 +1467,8 @@ class PocketBaseService {
       for (final e in sectionFlags.entries) {
         body[e.key] = e.value;
       }
+    } else {
+      body['nav_sections_configured'] = false;
     }
     return await pb.collection('users').create(body: body);
   }

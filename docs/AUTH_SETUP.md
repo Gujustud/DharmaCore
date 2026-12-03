@@ -23,7 +23,7 @@ Maintenance (`maintenance_records` + `maintenance_machines` + `maintenance_sched
 
 ### Section flags (`show_*` on `users`)
 
-Unset = visible (except Quotes for `jobs_only`). Explicit true/false overrides. Managed in-app under Settings → Users.
+`nav_sections_configured` must be true before `show_*` is honored (PocketBase bools default to false). Until an admin saves the Users checkboxes, legacy defaults apply (all visible; Quotes hidden for `jobs_only`).
 
 ## Flutter
 

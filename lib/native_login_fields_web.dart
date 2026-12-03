@@ -133,7 +133,21 @@ class _NativeLoginFieldsState extends State<NativeLoginFields> {
       );
       final passwordInput =
           passwordField.querySelector('input') as html.InputElement;
+      // Flutter web steals Tab out of HtmlElementView before the next HTML
+      // input; keep Tab/Shift+Tab inside this form.
+      emailInput.onKeyDown.listen((e) {
+        if (e.key != 'Tab' || e.shiftKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+        passwordInput.focus();
+      });
       passwordInput.onKeyDown.listen((e) {
+        if (e.key == 'Tab' && e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          emailInput.focus();
+          return;
+        }
         if (e.key != 'Enter') return;
         e.preventDefault();
         if (widget.enabled) widget.onSubmit?.call();

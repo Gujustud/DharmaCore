@@ -239,15 +239,15 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
       _wikiOwner = u.data['wiki_owner'] == true;
       _wikiReadonly = u.data['wiki_readonly'] == true;
       _isAdmin = u.data['is_admin'] == true;
+      final configured = u.data['nav_sections_configured'] == true;
       for (final s in AppSection.values) {
-        final v = u.data[s.fieldName];
-        if (v == false) {
-          _sections[s] = false;
-        } else if (v == true) {
-          _sections[s] = true;
-        } else if (s == AppSection.quotes && _role == 'jobs_only') {
-          _sections[s] = false;
+        if (!configured) {
+          _sections[s] =
+              !(s == AppSection.quotes && _role == 'jobs_only');
+          continue;
         }
+        final v = u.data[s.fieldName];
+        _sections[s] = v != false;
       }
     }
   }
@@ -282,6 +282,8 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
     try {
       final flags = {
         for (final e in _sections.entries) e.key.fieldName: e.value,
+        // Mark that show_* checkboxes are intentional (not PB bool defaults).
+        'nav_sections_configured': true,
       };
       // Keep legacy role in sync with quotes checkbox for older guards/rules.
       final role = (_sections[AppSection.quotes] == false) ? 'jobs_only' : 'full';

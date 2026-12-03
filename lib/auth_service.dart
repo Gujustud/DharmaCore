@@ -89,17 +89,23 @@ class AuthService {
 
   bool get canEditWiki => isLoggedIn && !isWikiReadonly;
 
+  /// True after an admin has saved section checkboxes for this user.
+  ///
+  /// PocketBase bool fields default to `false`, so without this gate every
+  /// `show_*` would look "off" for existing accounts.
+  bool get navSectionsConfigured => _boolFlag('nav_sections_configured');
+
   /// Section visibility for the signed-in user.
   ///
-  /// Explicit `show_*` wins. If unset: `jobs_only` hides quotes; everything
-  /// else defaults to visible.
+  /// Until [navSectionsConfigured], uses legacy defaults (`jobs_only` hides
+  /// Quotes; everything else visible). After that, honors `show_*` flags.
   bool canSeeSection(AppSection section) {
     if (!isLoggedIn) return false;
-    final field = section.fieldName;
-    if (_boolFlag(field)) return true;
-    if (_boolFlagFalse(field)) return false;
-    if (section == AppSection.quotes && isJobsOnly) return false;
-    return true;
+    if (!navSectionsConfigured) {
+      if (section == AppSection.quotes && isJobsOnly) return false;
+      return true;
+    }
+    return !_boolFlagFalse(section.fieldName);
   }
 
   bool get canSeeQuotes => canSeeSection(AppSection.quotes);
