@@ -306,6 +306,7 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
       } else {
         await PocketBaseService().updateUserAccount(
           userId: widget.existing!.id,
+          email: email.isEmpty ? null : email,
           name: _nameCtrl.text,
           role: role,
           password: password.isEmpty ? null : password,
@@ -339,7 +340,7 @@ class _UserEditorDialogState extends State<_UserEditorDialog> {
             children: [
               TextField(
                 controller: _emailCtrl,
-                enabled: _isNew && !_saving,
+                enabled: !_saving,
                 decoration: const InputDecoration(
                   labelText: 'Email',
                   border: OutlineInputBorder(),

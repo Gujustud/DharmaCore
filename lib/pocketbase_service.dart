@@ -1475,6 +1475,7 @@ class PocketBaseService {
 
   Future<RecordModel> updateUserAccount({
     required String userId,
+    String? email,
     String? name,
     String? role,
     String? password,
@@ -1484,6 +1485,9 @@ class PocketBaseService {
     Map<String, bool>? sectionFlags,
   }) async {
     final body = <String, dynamic>{};
+    if (email != null && email.trim().isNotEmpty) {
+      body['email'] = email.trim();
+    }
     if (name != null) body['name'] = name.trim();
     if (role != null) body['role'] = role;
     if (wikiOwner != null) body['wiki_owner'] = wikiOwner;
