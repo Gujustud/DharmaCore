@@ -51,10 +51,12 @@ class LabelPrintService {
     return pathToBinCode(getPathNames(location, allLocations));
   }
 
-  /// Pixels across 18mm tape for P910 (~360 dpi both axes / ~256 dots).
+  /// Pixels across 18mm tape for P910 fallback / web (~360 dpi).
+  /// Android P910 uses [preferredLabelHeightPx] → 236 (256 minus side margins).
   static const int labelHeightPx = 256;
 
-  /// Pixels across 12mm (~1/2") tape for P910 (~360 dpi).
+  /// Pixels across 12mm (~1/2") tape for P910 fallback / web (~360 dpi).
+  /// Android P910 uses [preferredLabelHeightPx] → 150 (170 minus side margins).
   static const int labelHeightPx12mm = 170;
 
   /// P710/P715 18mm: 112-dot printable band at 180 dpi minus 2-dot side margins.

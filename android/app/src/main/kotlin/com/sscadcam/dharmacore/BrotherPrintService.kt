@@ -291,11 +291,41 @@ class BrotherPrintService : Service() {
     /**
      * Brother PT print head spans the tape width: bitmap width must be tape
      * dots. Flutter labels are landscape — rotate 90° CW so left→leading edge.
+     *
+     * filter=false (nearest-neighbor): labels are already strict B/W; bilinear
+     * reintroduces gray edges that THRESHOLD then turns into mushy strokes.
      */
     private fun rotateLandscapeForPtTape(src: Bitmap): Bitmap {
         if (src.width <= src.height) return src
         val matrix = Matrix().apply { postRotate(90f) }
-        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, false)
+    }
+
+    /** Crush any gray pixels back to pure B/W after rotate/scale. */
+    private fun hardenBlackWhite(src: Bitmap, threshold: Int = 160): Bitmap {
+        val out = if (src.isMutable && src.config == Bitmap.Config.ARGB_8888) {
+            src
+        } else {
+            src.copy(Bitmap.Config.ARGB_8888, true)?.also {
+                if (it !== src) src.recycle()
+            } ?: return src
+        }
+        val w = out.width
+        val h = out.height
+        val row = IntArray(w)
+        for (y in 0 until h) {
+            out.getPixels(row, 0, w, 0, y, w, 1)
+            for (x in 0 until w) {
+                val c = row[x]
+                val r = (c shr 16) and 0xff
+                val g = (c shr 8) and 0xff
+                val b = c and 0xff
+                val lum = (r + g + b) / 3
+                row[x] = if (lum < threshold) Color.BLACK else Color.WHITE
+            }
+            out.setPixels(row, 0, w, 0, y, w, 1)
+        }
+        return out
     }
 
     /** Printable dots across 12mm/18mm tape for this model. */
@@ -339,7 +369,8 @@ class BrotherPrintService : Service() {
 
     /**
      * Fit content into the printable band with **uniform** scale (keep glyph
-     * aspect). P710 uses NORMAL 180×180 quality — do not stretch feed length.
+     * aspect). Prefer 1:1 pad when Flutter already rendered at inner width
+     * (P710 108→112, P910 236→256). Never bilinear-filter 1-bit rasters.
      */
     private fun fitToPrintableArea(
         src: Bitmap,
@@ -351,9 +382,8 @@ class BrotherPrintService : Service() {
         val margin = marginBase.coerceAtMost((width / 2) - 1).coerceAtLeast(0)
         val innerW = (width - margin * 2).coerceAtLeast(1)
 
-        // Flutter renders P710 labels at exact dot size; resampling a 1-bit
-        // raster by a non-integer factor makes stroke widths uneven.
-        if (isP710Family && src.width <= width) {
+        // Already at-or-under head width: center + pad, no resample.
+        if (src.width <= width) {
             val out = Bitmap.createBitmap(
                 width,
                 src.height + LEAD_PAD_DOTS + TRAIL_PAD_DOTS,
@@ -362,7 +392,7 @@ class BrotherPrintService : Service() {
             out.eraseColor(Color.WHITE)
             val left = ((width - src.width) / 2).toFloat()
             Canvas(out).drawBitmap(src, left, LEAD_PAD_DOTS.toFloat(), null)
-            return out
+            return hardenBlackWhite(out)
         }
 
         val scale = innerW.toFloat() / src.width.toFloat()
@@ -371,14 +401,15 @@ class BrotherPrintService : Service() {
         val scaled = if (src.width == innerW && src.height == innerH) {
             src
         } else {
-            Bitmap.createScaledBitmap(src, innerW, innerH, true)
+            // filter=false: nearest-neighbor keeps B/W edges crisp.
+            Bitmap.createScaledBitmap(src, innerW, innerH, false)
         }
         val outH = innerH + LEAD_PAD_DOTS + TRAIL_PAD_DOTS
         val out = Bitmap.createBitmap(width, outH, Bitmap.Config.ARGB_8888)
         out.eraseColor(Color.WHITE)
         Canvas(out).drawBitmap(scaled, margin.toFloat(), LEAD_PAD_DOTS.toFloat(), null)
         if (scaled !== src) scaled.recycle()
-        return out
+        return hardenBlackWhite(out)
     }
 
     override fun onDestroy() {

@@ -108,9 +108,10 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Cross-tape printable dots for label rasterization.
-     * P710/P715: 108 (18mm) / 66 (12mm) — the 112/70-dot printable band minus
-     * BrotherPrintService's 2-dot side margins, so the bitmap prints 1:1.
-     * P910: 256 / 170.
+     * Matches BrotherPrintService inner band (head dots minus side margins)
+     * so Flutter bitmaps print 1:1 with no bilinear shrink:
+     * P710/P715: 108 (18mm) / 66 (12mm) — 112/70 minus 2+2.
+     * P910: 236 (18mm) / 150 (12mm) — 256/170 minus 10+10.
      */
     private fun preferredTapeDots(tapeMm: Int): Int {
         val useW12 = tapeMm in 11..13
@@ -127,8 +128,8 @@ class MainActivity : FlutterActivity() {
         return when {
             isP710 && useW12 -> 66
             isP710 -> 108
-            useW12 -> 170
-            else -> 256
+            useW12 -> 150
+            else -> 236
         }
     }
 
