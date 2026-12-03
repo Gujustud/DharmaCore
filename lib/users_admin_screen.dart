@@ -3,7 +3,9 @@ import 'package:pocketbase/pocketbase.dart';
 
 import 'app_sections.dart';
 import 'auth_service.dart';
+import 'drawer_behavior.dart';
 import 'pocketbase_service.dart';
+import 'workspace_layout.dart';
 import 'workspace_scaffold.dart';
 
 /// Admin-only user list + section visibility editor.
