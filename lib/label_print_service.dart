@@ -244,10 +244,12 @@ class LabelPrintService {
     final qrVerticalMargin = math.max(2, (4 * s).round());
     final gap = math.max(16.0, 72.0 * s);
     const toolMaxCharsPerLine = 26;
-    // Fixed sizes so every bin tag matches on P710 and P910.
+    // Size as a fraction of tape bitmap height so P710 (108) and P910 (256)
+    // print the same physical fill. Absolute px (e.g. 38) only works on one
+    // canvas and looks tiny on the other / when the SDK scales the bitmap.
     // Text stays top-aligned via edgePad (see paint below).
-    const binFontSize = 38.0;
-    const nameFontSize = 30.0;
+    final binFontSize = math.max(22.0, imageHeight * 0.36);
+    final nameFontSize = math.max(18.0, imageHeight * 0.28);
     final edgePad = math.max(2.0, imageHeight * 0.05);
 
     final qrMaxSide = imageHeight - 2 * qrVerticalMargin;
