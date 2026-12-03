@@ -244,9 +244,9 @@ class LabelPrintService {
     final qrVerticalMargin = math.max(2, (4 * s).round());
     final gap = math.max(16.0, 72.0 * s);
     const toolMaxCharsPerLine = 26;
-    // Fill most of the tape: ~40% / ~32% of cross-tape height.
-    final binFontSize = math.max(22.0, imageHeight * 0.40);
-    final nameFontSize = math.max(18.0, imageHeight * 0.32);
+    // Fixed sizes so every bin tag matches on P710 and P910.
+    const binFontSize = 26.0;
+    const nameFontSize = 22.0;
     final edgePad = math.max(2.0, imageHeight * 0.05);
 
     final qrMaxSide = imageHeight - 2 * qrVerticalMargin;
