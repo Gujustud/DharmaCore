@@ -1433,6 +1433,76 @@ class PocketBaseService {
   // APP SETTINGS MANAGEMENT
   // ============================================================================
 
+  // --- Users admin (requires users.is_admin) ---
+
+  Future<List<RecordModel>> listUsers() async {
+    final records = await pb.collection('users').getFullList(
+      sort: 'email',
+    );
+    return records.cast<RecordModel>();
+  }
+
+  Future<RecordModel> createUserAccount({
+    required String email,
+    required String password,
+    String? name,
+    String role = 'full',
+    bool wikiOwner = false,
+    bool wikiReadonly = false,
+    Map<String, bool>? sectionFlags,
+  }) async {
+    final body = <String, dynamic>{
+      'email': email.trim(),
+      'password': password,
+      'passwordConfirm': password,
+      'emailVisibility': true,
+      'role': role,
+      'wiki_owner': wikiOwner,
+      'wiki_readonly': wikiReadonly,
+      'is_admin': false,
+    };
+    final n = name?.trim();
+    if (n != null && n.isNotEmpty) body['name'] = n;
+    if (sectionFlags != null) {
+      for (final e in sectionFlags.entries) {
+        body[e.key] = e.value;
+      }
+    }
+    return await pb.collection('users').create(body: body);
+  }
+
+  Future<RecordModel> updateUserAccount({
+    required String userId,
+    String? name,
+    String? role,
+    String? password,
+    bool? wikiOwner,
+    bool? wikiReadonly,
+    bool? isAdmin,
+    Map<String, bool>? sectionFlags,
+  }) async {
+    final body = <String, dynamic>{};
+    if (name != null) body['name'] = name.trim();
+    if (role != null) body['role'] = role;
+    if (wikiOwner != null) body['wiki_owner'] = wikiOwner;
+    if (wikiReadonly != null) body['wiki_readonly'] = wikiReadonly;
+    if (isAdmin != null) body['is_admin'] = isAdmin;
+    if (password != null && password.isNotEmpty) {
+      body['password'] = password;
+      body['passwordConfirm'] = password;
+    }
+    if (sectionFlags != null) {
+      for (final e in sectionFlags.entries) {
+        body[e.key] = e.value;
+      }
+    }
+    return await pb.collection('users').update(userId, body: body);
+  }
+
+  Future<void> deleteUserAccount(String userId) async {
+    await pb.collection('users').delete(userId);
+  }
+
   // Get app settings (creates default if doesn't exist)
   Future<dynamic> getAppSettings() async {
     try {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_sections.dart';
 import 'auth_service.dart';
 import 'pocketbase_service.dart';
 import 'category_management_screen.dart';
@@ -7,6 +8,7 @@ import 'workspace_scaffold.dart';
 import 'tool_import_config_screen.dart'; // NEW
 import 'quote_management_settings_screen.dart';
 import 'email_ingest_settings_screen.dart';
+import 'users_admin_screen.dart';
 import 'app_theme.dart';
 import 'theme_controller.dart';
 import 'drawer_behavior.dart';
@@ -577,7 +579,42 @@ class _SettingsScreenState extends State<SettingsScreen> with AutoOpenDrawerMixi
                     ),
                   ),
                 ),
-                if (!AuthService.instance.isJobsOnly) ...[
+                if (AuthService.instance.isAdmin) ...[
+                  const SizedBox(height: 16),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4),
+                    child: Text(
+                      'USERS',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.manage_accounts, color: Colors.blue),
+                      title: const Text('Users'),
+                      subtitle: const Text(
+                        'Add accounts and choose which sections they can see',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const UsersAdminScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+
+                if (AuthService.instance.canSeeSection(AppSection.quotes)) ...[
                   const SizedBox(height: 16),
                   const Padding(
                     padding: EdgeInsets.only(left: 4),
@@ -610,6 +647,10 @@ class _SettingsScreenState extends State<SettingsScreen> with AutoOpenDrawerMixi
                       },
                     ),
                   ),
+                ],
+
+                if (AuthService.instance
+                    .canSeeSection(AppSection.purchases)) ...[
                   const SizedBox(height: 16),
                   const Padding(
                     padding: EdgeInsets.only(left: 4),

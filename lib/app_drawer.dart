@@ -15,6 +15,7 @@ import 'inventory_home_screen.dart';
 import 'quotes_screen.dart';
 import 'wiki_screen.dart';
 import 'maintenance_screen.dart';
+import 'app_sections.dart';
 import 'auth_gate.dart';
 import 'auth_service.dart';
 import 'dashboard_navigation.dart';
@@ -140,7 +141,20 @@ class AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final categories = DrawerDataCache.categories;
     final showAllInventory = DrawerDataCache.showAllInventory;
-    final isJobsOnly = AuthService.instance.isJobsOnly;
+    final auth = AuthService.instance;
+    final showInventory = auth.canSeeSection(AppSection.inventory);
+    final showQuotes = auth.canSeeSection(AppSection.quotes);
+    final showJobs = auth.canSeeSection(AppSection.jobs);
+    final showWiki = auth.canSeeSection(AppSection.wiki);
+    final showMaintenance = auth.canSeeSection(AppSection.maintenance);
+    final showPurchases = auth.canSeeSection(AppSection.purchases);
+    final showMaterials = auth.canSeeSection(AppSection.materials);
+    final showBuyList = auth.canSeeSection(AppSection.buyList);
+    final showCustomers = auth.canSeeSection(AppSection.customers);
+    final showBrands = auth.canSeeSection(AppSection.brands);
+    final showSuppliers = auth.canSeeSection(AppSection.suppliers);
+    final showLocations = auth.canSeeSection(AppSection.locations);
+    final showSettings = auth.canSeeSection(AppSection.settings);
     final colorScheme = Theme.of(context).colorScheme;
     final appBarTheme = Theme.of(context).appBarTheme;
     final headerBg = appBarTheme.backgroundColor ?? colorScheme.surface;
@@ -187,53 +201,62 @@ class AppDrawer extends StatelessWidget {
               goToDashboard(context);
             },
           ),
-          const DrawerSectionLabel('Inventory'),
-          DrawerNavTile(
-            icon: Icons.search,
-            title: 'Inventory home',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const MainScreen()),
-              );
-            },
-          ),
-          if (showAllInventory)
+          if (showInventory) ...[
+            const DrawerSectionLabel('Inventory'),
             DrawerNavTile(
-              icon: Icons.inventory_2_outlined,
-              title: 'All Inventory',
+              icon: Icons.search,
+              title: 'Inventory home',
               onTap: () {
                 maybeCloseDrawer(context);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (context) => const InventoryScreen(),
-                  ),
+                  MaterialPageRoute(builder: (context) => const MainScreen()),
                 );
               },
             ),
-          ...categories
-              .where((cat) => (cat.data['sort_order'] ?? 0) > 0)
-              .map(
-                (category) => DrawerNavTile(
-                  icon: Icons.build_outlined,
-                  title: '${category.data['name']}',
-                  onTap: () {
-                    maybeCloseDrawer(context);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => InventoryScreen(
-                          categoryFilter: category.data['name'],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+            if (showAllInventory)
+              DrawerNavTile(
+                icon: Icons.inventory_2_outlined,
+                title: 'All Inventory',
+                onTap: () {
+                  maybeCloseDrawer(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const InventoryScreen(),
+                    ),
+                  );
+                },
               ),
-          const DrawerSectionLabel('Shop ERP'),
-          if (!isJobsOnly)
+            ...categories
+                .where((cat) => (cat.data['sort_order'] ?? 0) > 0)
+                .map(
+                  (category) => DrawerNavTile(
+                    icon: Icons.build_outlined,
+                    title: '${category.data['name']}',
+                    onTap: () {
+                      maybeCloseDrawer(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => InventoryScreen(
+                            categoryFilter: category.data['name'],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+          ],
+          if (showQuotes ||
+              showJobs ||
+              showWiki ||
+              showMaintenance ||
+              showPurchases ||
+              showMaterials ||
+              showBuyList)
+            const DrawerSectionLabel('Shop ERP'),
+          if (showQuotes)
             DrawerNavTile(
               icon: Icons.request_quote_outlined,
               title: 'Quotes',
@@ -247,147 +270,159 @@ class AppDrawer extends StatelessWidget {
                 );
               },
             ),
-          DrawerNavTile(
-            icon: Icons.work_outline,
-            title: 'Jobs',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (context) => const JobsScreen(),
-                ),
-              );
-            },
-          ),
-          DrawerNavTile(
-            icon: Icons.menu_book_outlined,
-            title: 'Wiki',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (context) => const WikiScreen(),
-                ),
-              );
-            },
-          ),
-          DrawerNavTile(
-            icon: Icons.build_circle_outlined,
-            title: 'Maintenance',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (context) => const MaintenanceScreen(),
-                ),
-              );
-            },
-          ),
-          DrawerNavTile(
-            icon: Icons.shopping_cart_outlined,
-            title: 'Purchases',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const PurchasesScreen(),
-                ),
-              );
-            },
-          ),
-          DrawerNavTile(
-            icon: Icons.view_in_ar_outlined,
-            title: 'Material',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const MaterialHistoryScreen(),
-                ),
-              );
-            },
-          ),
-          DrawerNavTile(
-            icon: Icons.playlist_add_check,
-            title: 'Buy List',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const BuyListScreen()),
-              );
-            },
-          ),
-          const DrawerSectionLabel('Management'),
-          DrawerNavTile(
-            icon: Icons.people_outline,
-            title: 'Customers',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (context) => const CustomersScreen(),
-                ),
-              );
-            },
-          ),
-          DrawerNavTile(
-            icon: Icons.label_outline,
-            title: 'Brands',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const BrandsScreen()),
-              );
-            },
-          ),
-          DrawerNavTile(
-            icon: Icons.store_outlined,
-            title: 'Suppliers',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const SuppliersScreen(),
-                ),
-              );
-            },
-          ),
-          DrawerNavTile(
-            icon: Icons.location_on_outlined,
-            title: 'Locations',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const LocationManagementScreen(),
-                ),
-              );
-            },
-          ),
+          if (showJobs)
+            DrawerNavTile(
+              icon: Icons.work_outline,
+              title: 'Jobs',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (context) => const JobsScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showWiki)
+            DrawerNavTile(
+              icon: Icons.menu_book_outlined,
+              title: 'Wiki',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (context) => const WikiScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showMaintenance)
+            DrawerNavTile(
+              icon: Icons.build_circle_outlined,
+              title: 'Maintenance',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (context) => const MaintenanceScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showPurchases)
+            DrawerNavTile(
+              icon: Icons.shopping_cart_outlined,
+              title: 'Purchases',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const PurchasesScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showMaterials)
+            DrawerNavTile(
+              icon: Icons.view_in_ar_outlined,
+              title: 'Material',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const MaterialHistoryScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showBuyList)
+            DrawerNavTile(
+              icon: Icons.playlist_add_check,
+              title: 'Buy List',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const BuyListScreen()),
+                );
+              },
+            ),
+          if (showCustomers || showBrands || showSuppliers || showLocations)
+            const DrawerSectionLabel('Management'),
+          if (showCustomers)
+            DrawerNavTile(
+              icon: Icons.people_outline,
+              title: 'Customers',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (context) => const CustomersScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showBrands)
+            DrawerNavTile(
+              icon: Icons.label_outline,
+              title: 'Brands',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const BrandsScreen()),
+                );
+              },
+            ),
+          if (showSuppliers)
+            DrawerNavTile(
+              icon: Icons.store_outlined,
+              title: 'Suppliers',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const SuppliersScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showLocations)
+            DrawerNavTile(
+              icon: Icons.location_on_outlined,
+              title: 'Locations',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const LocationManagementScreen(),
+                  ),
+                );
+              },
+            ),
           const DrawerSectionLabel('Account'),
-          DrawerNavTile(
-            icon: Icons.settings_outlined,
-            title: 'Settings',
-            onTap: () {
-              maybeCloseDrawer(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const SettingsScreen(),
-                ),
-              );
-            },
-          ),
+          if (showSettings)
+            DrawerNavTile(
+              icon: Icons.settings_outlined,
+              title: 'Settings',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const SettingsScreen(),
+                  ),
+                );
+              },
+            ),
           DrawerNavTile(
             icon: Icons.info_outline,
             title: 'About',

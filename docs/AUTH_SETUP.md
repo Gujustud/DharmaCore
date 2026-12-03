@@ -16,23 +16,26 @@ Maintenance (`maintenance_records` + `maintenance_machines` + `maintenance_sched
 
 ## PocketBase setup
 
-1. Run migrations on your PocketBase instance (restart `pocketbase serve` so `pb_migrations/1774000000_erp_auth_and_jobs_only_role.js` applies).
-2. In Admin → **Collections → users**, create accounts (email + password).
-3. For shop-floor users, set **role** = `jobs_only`. Leave role empty or `full` for office users.
+1. Run migrations on your PocketBase instance (restart `pocketbase serve` so auth migrations apply, including `1777190000_users_admin_and_section_access.js`).
+2. In Admin → **Collections → users**, create accounts (email + password) **or** use **Settings → Users** after step 3.
+3. On **your** user, set **`is_admin` = true**, then **sign out and back in** so the app session picks it up. Only admins see Settings → Users.
+4. Optional legacy: **role** = `jobs_only` still hides Quotes when section flags are unset. Prefer per-section checkboxes in Users.
 
-## First login
+### Section flags (`show_*` on `users`)
 
-After migrations, the app requires sign-in. Create at least one user in PocketBase Admin before locking down erp-dev.
+Unset = visible (except Quotes for `jobs_only`). Explicit true/false overrides. Managed in-app under Settings → Users.
 
 ## Flutter
 
-- `lib/auth_service.dart` — login, logout, role helpers
+- `lib/auth_service.dart` — login, logout, role / section helpers (`canSeeSection`)
 - `lib/login_screen.dart` — sign-in UI (autofill hints for password managers)
 - `lib/auth_gate.dart` — wraps the app home until authenticated
 - `lib/pocketbase_service.dart` — persists PocketBase auth via `AsyncAuthStore` + SharedPreferences (`pb_auth`), so sessions survive hard refresh
+- `lib/users_admin_screen.dart` — Settings → Users (admin only)
+- `lib/app_sections.dart` — section keys for nav checkboxes
 - `lib/wiki_screen.dart` / `lib/wiki_edit_screen.dart` — wiki under Shop ERP
 - `lib/maintenance_screen.dart` — maintenance records + machines under Shop ERP
 
-## `jobs_only` (step 2+)
+## `jobs_only` (legacy)
 
-UI hides Quotes and quote-related settings for `jobs_only` users. Server rules already block quote API access for that role.
+Still used by PocketBase quote API rules. The Users editor sets `role` to `jobs_only` when Quotes is unchecked so those rules keep working. Prefer section checkboxes for new limits.

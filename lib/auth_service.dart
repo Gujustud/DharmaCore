@@ -1,5 +1,6 @@
 import 'package:pocketbase/pocketbase.dart';
 
+import 'app_sections.dart';
 import 'pocketbase_service.dart';
 
 /// PocketBase `users` auth (DharmaCore parity).
@@ -71,6 +72,15 @@ class AuthService {
     return v == true || v == 1 || v == 'true';
   }
 
+  /// True when the field is explicitly false (not unset).
+  bool _boolFlagFalse(String name) {
+    final v = user?.data[name];
+    return v == false || v == 0 || v == 'false';
+  }
+
+  /// PocketBase `users.is_admin` — Settings → Users management.
+  bool get isAdmin => _boolFlag('is_admin');
+
   /// PocketBase `users.wiki_owner` — can see owner-only wiki pages.
   bool get isWikiOwner => _boolFlag('wiki_owner');
 
@@ -78,6 +88,21 @@ class AuthService {
   bool get isWikiReadonly => _boolFlag('wiki_readonly');
 
   bool get canEditWiki => isLoggedIn && !isWikiReadonly;
+
+  /// Section visibility for the signed-in user.
+  ///
+  /// Explicit `show_*` wins. If unset: `jobs_only` hides quotes; everything
+  /// else defaults to visible.
+  bool canSeeSection(AppSection section) {
+    if (!isLoggedIn) return false;
+    final field = section.fieldName;
+    if (_boolFlag(field)) return true;
+    if (_boolFlagFalse(field)) return false;
+    if (section == AppSection.quotes && isJobsOnly) return false;
+    return true;
+  }
+
+  bool get canSeeQuotes => canSeeSection(AppSection.quotes);
 
   Future<void> login({required String email, required String password}) async {
     await _pb.collection('users').authWithPassword(email.trim(), password);

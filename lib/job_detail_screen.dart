@@ -1162,7 +1162,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> with AutoOpenDrawerMi
           label: 'Packing slip',
           onPressed: _isSaving ? null : _openPackingSlip,
         ),
-      if (!AuthService.instance.isJobsOnly &&
+      if (AuthService.instance.canSeeQuotes &&
           _quoteId != null &&
           _quoteId!.isNotEmpty)
         _headerActionButton(
@@ -2348,7 +2348,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> with AutoOpenDrawerMi
             ],
           ),
         ),
-        if (!AuthService.instance.isJobsOnly &&
+        if (AuthService.instance.canSeeQuotes &&
             _quoteId != null &&
             _quoteId!.isNotEmpty) ...[
           const SizedBox(height: 12),

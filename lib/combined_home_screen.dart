@@ -88,13 +88,13 @@ class _CombinedHomeScreenState extends State<CombinedHomeScreen> with AutoOpenDr
     });
   }
 
-  bool get _isJobsOnly => AuthService.instance.isJobsOnly;
+  bool get _canSeeQuotes => AuthService.instance.canSeeQuotes;
 
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
       final pb = PocketBaseService();
-      if (_isJobsOnly) {
+      if (!_canSeeQuotes) {
         final jobs = await pb.getJobs();
         if (mounted) {
           setState(() {
@@ -582,12 +582,12 @@ class _CombinedHomeScreenState extends State<CombinedHomeScreen> with AutoOpenDr
             TextField(
               controller: _dashboardSearchController,
               decoration: InputDecoration(
-                hintText: _isJobsOnly ? 'Search jobs…' : 'Search jobs & quotes…',
+                hintText: _canSeeQuotes ? 'Search jobs & quotes…' : 'Search jobs…',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 prefixIcon: const Icon(Icons.search, size: 20),
               ),
             ),
-            if (!_isJobsOnly) ...[
+            if (_canSeeQuotes) ...[
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -1073,7 +1073,7 @@ class _CombinedHomeScreenState extends State<CombinedHomeScreen> with AutoOpenDr
                   },
                   child: _activeJobsTable(activeJobs),
                 ),
-                if (!_isJobsOnly)
+                if (_canSeeQuotes)
                   _dashboardSection(
                     title: 'Recent Quotes',
                     onTitleTap: () {
