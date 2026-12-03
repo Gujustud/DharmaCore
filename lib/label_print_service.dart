@@ -247,7 +247,8 @@ class LabelPrintService {
   }
 
   /// Split [name] into at most 2 lines that fit [maxWidth] at [fontSize].
-  /// Prefers breaks at space / underscore (common in tool names).
+  /// Prefers breaks at space / underscore, packing as much as possible on
+  /// line 1 while both lines stay within [maxWidth] (QR gap already in that).
   static List<String> _wrapToolNameTwoLines(
     String name,
     double fontSize,
@@ -271,7 +272,7 @@ class LabelPrintService {
 
     String? best1;
     String? best2;
-    var bestScore = -1.0;
+    var bestW1 = -1.0;
     for (final i in breakAt) {
       final a = trimmed.substring(0, i).trim();
       var b = trimmed.substring(i).trim();
@@ -286,12 +287,10 @@ class LabelPrintService {
         b = '$b…';
         if (_measureLabelLine(b, fontSize) > maxWidth) continue;
       }
-      // Prefer a balanced split that uses the width well.
+      // Prefer as much as possible on line 1 (still within textMax / QR gap).
       final w1 = _measureLabelLine(a, fontSize);
-      final w2 = _measureLabelLine(b, fontSize);
-      final score = math.min(w1, w2) - (w1 - w2).abs() * 0.15;
-      if (score > bestScore) {
-        bestScore = score;
+      if (w1 > bestW1) {
+        bestW1 = w1;
         best1 = a;
         best2 = b;
       }
