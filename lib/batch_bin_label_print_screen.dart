@@ -179,7 +179,7 @@ class _BatchBinLabelPrintScreenState extends State<BatchBinLabelPrintScreen>
         SnackBar(
           content: Text(
             kIsWeb
-                ? 'Opened print dialog — ${_rows.length} labels. Choose PT-P910BT, 18 mm, Scale 100%. Length automatic (or ≥ ${LabelPrintService.targetLabelLengthMm.round()} mm).'
+                ? 'Opened print dialog — ${_rows.length} labels. Choose PT-P910BT, 18 mm, Length ${LabelPrintService.targetLabelLengthMm.round()} mm, Scale 100%.'
                 : 'Sent ${_rows.length} labels to Brother printer.',
           ),
           backgroundColor: Colors.green,

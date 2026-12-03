@@ -72,11 +72,12 @@ class LabelPrintService {
   static const double tapeHeightMm12 = 12;
   static const double _dpi = 360;
 
-  /// Minimum along-tape length for the Windows / Chrome → Brother print path.
+  /// Fixed along-tape length for the Windows / Chrome → Brother print path.
   ///
-  /// Set P910BT paper to **18 mm**. Prefer Length **automatic** (or at least
-  /// this long). Pages scale to **tape height only** (same physical type size
-  /// as the tablet); longer tool names get a longer page instead of shrinking.
+  /// Set the P910BT Printing Preferences **Length** once to this value (and
+  /// paper **18 mm**). Every PDF page is this long. Labels are padded (or
+  /// shrunk only if needed) to that length at full tape height so Windows
+  /// does not crop, and short names keep tablet-matching type size.
   static const double targetLabelLengthMm = 70;
 
   /// Along-tape length for 12mm tool-tag stickers (Chrome → Brother).
@@ -426,37 +427,65 @@ class LabelPrintService {
     );
   }
 
-  /// Layout one label PNG for PDF: fill tape height; length grows with content.
+  /// Pad (or shrink) a label PNG to the pixel size of [lengthMm] × tape height
+  /// so every web page uses the same aspect ratio and Height-fill scale.
+  static Uint8List _normalizePngToWebPage(
+    Uint8List pngBytes, {
+    required double tapeHeightMm,
+    required double lengthMm,
+  }) {
+    final defaultH = tapeHeightMm <= 12.5 ? labelHeightPx12mm : labelHeightPx;
+    final decoded = img.decodePng(pngBytes);
+    if (decoded == null) return pngBytes;
+    final srcH = decoded.height <= 0 ? defaultH : decoded.height;
+    final targetW =
+        (srcH * lengthMm / tapeHeightMm).round().clamp(1, maxLabelWidthPx);
+    if (decoded.width == targetW && decoded.height == srcH) {
+      return pngBytes;
+    }
+
+    final white = img.ColorRgba8(255, 255, 255, 255);
+    final out = img.Image(width: targetW, height: srcH);
+    img.fill(out, color: white);
+
+    if (decoded.width <= targetW) {
+      // Full height type size (matches tablet); blank tape to the right.
+      img.compositeImage(out, decoded, dstX: 0, dstY: 0);
+    } else {
+      // Wider than Length allows: uniform shrink so QR is not cropped.
+      final newH =
+          math.max(1, (srcH * targetW / decoded.width).round());
+      final scaled = img.copyResize(
+        decoded,
+        width: targetW,
+        height: newH,
+        interpolation: img.Interpolation.nearest,
+      );
+      final dy = ((srcH - newH) / 2).floor();
+      img.compositeImage(out, scaled, dstX: 0, dstY: dy);
+    }
+    return Uint8List.fromList(img.encodePng(out));
+  }
+
+  /// Layout a (normalized) label PNG: always fixed Length × tape, fill page.
   static ({
     PdfPageFormat page,
     double drawW,
     double drawH,
     double pageW,
     double pageH,
-  }) _webLabelLayout(
-    Uint8List pngBytes, {
+  }) _webLabelLayout({
     required double tapeHeightMm,
-    required double minLengthMm,
+    required double lengthMm,
   }) {
-    final defaultH = tapeHeightMm <= 12.5 ? labelHeightPx12mm : labelHeightPx;
-    final decoded = img.decodePng(pngBytes);
-    final srcW = (decoded?.width ?? maxLabelWidthPx).toDouble();
-    final srcH = (decoded?.height ?? defaultH).toDouble().clamp(1.0, 10000.0);
-    final pageH = tapeHeightMm * PdfPageFormat.mm;
-    // Height-only scale — same physical type size as Android BT (tablet).
-    final scale = pageH / srcH;
-    final drawW = srcW * scale;
-    final drawH = pageH;
-    final contentMm = drawW / PdfPageFormat.mm;
-    final lengthMm = math.max(minLengthMm, contentMm);
     final page = _labelPageFormat(
       tapeHeightMm: tapeHeightMm,
       lengthMm: lengthMm,
     );
     return (
       page: page,
-      drawW: drawW,
-      drawH: drawH,
+      drawW: page.width,
+      drawH: page.height,
       pageW: page.width,
       pageH: page.height,
     );
@@ -470,13 +499,17 @@ class LabelPrintService {
     double lengthMm = targetLabelLengthMm,
     int copies = 1,
   }) async {
-    final layout = _webLabelLayout(
+    final normalized = _normalizePngToWebPage(
       pngBytes,
       tapeHeightMm: tapeHeightMm,
-      minLengthMm: lengthMm,
+      lengthMm: lengthMm,
+    );
+    final layout = _webLabelLayout(
+      tapeHeightMm: tapeHeightMm,
+      lengthMm: lengthMm,
     );
     final doc = pw.Document();
-    final image = pw.MemoryImage(pngBytes);
+    final image = pw.MemoryImage(normalized);
     final n = copies.clamp(1, 99);
     for (var i = 0; i < n; i++) {
       doc.addPage(
@@ -574,20 +607,24 @@ class LabelPrintService {
   }
 
   /// One PDF page per label PNG (desktop Chrome → Brother).
-  /// Each page fills tape height; along-tape length follows content (no shrink).
+  /// Fixed Length pages; pad short labels, shrink only if content exceeds Length.
   static Future<Uint8List> _pngsAsLabelPdf(
     List<Uint8List> pngBytesList, {
     double tapeHeightMm = tapeHeightMm18,
     double lengthMm = targetLabelLengthMm,
   }) async {
+    final layout = _webLabelLayout(
+      tapeHeightMm: tapeHeightMm,
+      lengthMm: lengthMm,
+    );
     final doc = pw.Document();
     for (final pngBytes in pngBytesList) {
-      final layout = _webLabelLayout(
+      final normalized = _normalizePngToWebPage(
         pngBytes,
         tapeHeightMm: tapeHeightMm,
-        minLengthMm: lengthMm,
+        lengthMm: lengthMm,
       );
-      final image = pw.MemoryImage(pngBytes);
+      final image = pw.MemoryImage(normalized);
       doc.addPage(
         pw.Page(
           pageFormat: layout.page,
