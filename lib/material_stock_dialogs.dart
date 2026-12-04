@@ -532,137 +532,278 @@ Future<MaterialPiece?> showAddMaterialStockDialog(
   BuildContext context, {
   required ShopMaterial material,
 }) async {
-  final lengthCtrl = TextEditingController();
-  final locationCtrl = TextEditingController();
-  final heatCtrl = TextEditingController();
-  final notesCtrl = TextEditingController();
-  var printAfter = true;
-
-  final saved = await showDialog<MaterialPiece>(
+  final outcome = await showDialog<({MaterialPiece piece, bool printAfter})>(
     context: context,
-    builder: (ctx) {
-      return StatefulBuilder(
-        builder: (ctx, setLocal) {
-          return AlertDialog(
-            title: const Text('Add stock'),
-            content: SizedBox(
-              width: 420,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      materialPieceIdentityLine(material),
-                      style: Theme.of(ctx).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: lengthCtrl,
-                      autofocus: true,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Length (inches)',
-                        hintText: 'e.g. 50',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: locationCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Location (optional)',
-                        hintText: 'e.g. Rack B',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: heatCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Heat / lot (optional)',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: notesCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Notes (optional)',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Print sticker after save'),
-                      value: printAfter,
-                      onChanged: (v) =>
-                          setLocal(() => printAfter = v ?? true),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final raw = lengthCtrl.text.trim().replaceAll(',', '');
-                  final length = double.tryParse(raw);
-                  if (length == null || length <= 0) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      const SnackBar(
-                        content: Text('Enter a length greater than zero'),
-                      ),
-                    );
-                    return;
-                  }
-                  try {
-                    final rec = await PocketBaseService().createMaterialPiece(
-                      materialId: material.id,
-                      lengthIn: length,
-                      source: 'legacy',
-                      locationNote: locationCtrl.text,
-                      heatLot: heatCtrl.text,
-                      notes: notesCtrl.text,
-                    );
-                    final piece = MaterialPiece.fromRecord(rec);
-                    if (ctx.mounted) Navigator.pop(ctx, piece);
-                  } catch (e) {
-                    if (ctx.mounted) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        SnackBar(
-                          content: Text('Could not add stock: $e'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                    }
-                  }
-                },
-                child: const Text('Add'),
-              ),
-            ],
-          );
-        },
-      );
-    },
+    builder: (ctx) => _AddMaterialStockDialog(material: material),
   );
-
-  lengthCtrl.dispose();
-  locationCtrl.dispose();
-  heatCtrl.dispose();
-  notesCtrl.dispose();
-
-  if (saved != null && printAfter && context.mounted) {
+  if (outcome == null) return null;
+  if (outcome.printAfter && context.mounted) {
     await printOrPreviewMaterialLabel(
       context,
       material: material,
-      piece: saved,
+      piece: outcome.piece,
     );
   }
-  return saved;
+  return outcome.piece;
+}
+
+class _AddMaterialStockDialog extends StatefulWidget {
+  const _AddMaterialStockDialog({required this.material});
+
+  final ShopMaterial material;
+
+  @override
+  State<_AddMaterialStockDialog> createState() =>
+      _AddMaterialStockDialogState();
+}
+
+class _AddMaterialStockDialogState extends State<_AddMaterialStockDialog> {
+  final _lengthCtrl = TextEditingController();
+  final _locationCtrl = TextEditingController();
+  final _heatCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
+  var _printAfter = true;
+  var _saving = false;
+  List<String> _heatLots = const [];
+  var _heatLotsLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHeatLots();
+  }
+
+  Future<void> _loadHeatLots() async {
+    final lots =
+        await PocketBaseService().getHeatLotsForMaterial(widget.material.id);
+    if (!mounted) return;
+    setState(() {
+      _heatLots = lots;
+      _heatLotsLoading = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _lengthCtrl.dispose();
+    _locationCtrl.dispose();
+    _heatCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  Iterable<String> _matchHeatLots(String query) {
+    final q = query.trim().toLowerCase();
+    if (_heatLots.isEmpty) return const [];
+    if (q.isEmpty) return _heatLots.take(12);
+    return _heatLots
+        .where((lot) => lot.toLowerCase().contains(q))
+        .take(12);
+  }
+
+  Future<void> _submit() async {
+    final raw = _lengthCtrl.text.trim().replaceAll(',', '');
+    final length = double.tryParse(raw);
+    if (length == null || length <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a length greater than zero')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final rec = await PocketBaseService().createMaterialPiece(
+        materialId: widget.material.id,
+        lengthIn: length,
+        source: 'legacy',
+        locationNote: _locationCtrl.text,
+        heatLot: _heatCtrl.text,
+        notes: _notesCtrl.text,
+      );
+      if (!mounted) return;
+      Navigator.pop(
+        context,
+        (piece: MaterialPiece.fromRecord(rec), printAfter: _printAfter),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not add stock: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Add stock'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                materialPieceIdentityLine(widget.material),
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _lengthCtrl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Length (inches)',
+                  hintText: 'e.g. 50',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _locationCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Location (optional)',
+                  hintText: 'e.g. Rack B',
+                ),
+              ),
+              const SizedBox(height: 8),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  return Autocomplete<String>(
+                    optionsBuilder: (value) => _matchHeatLots(value.text),
+                    onSelected: (lot) {
+                      _heatCtrl.text = lot;
+                    },
+                    fieldViewBuilder:
+                        (context, controller, focusNode, onFieldSubmitted) {
+                      // Keep dialog heat value in sync with Autocomplete's field.
+                      if (controller.text != _heatCtrl.text &&
+                          _heatCtrl.text.isNotEmpty &&
+                          controller.text.isEmpty) {
+                        controller.text = _heatCtrl.text;
+                      }
+                      return TextField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        decoration: InputDecoration(
+                          labelText: 'Heat / lot (optional)',
+                          helperText: _heatLotsLoading
+                              ? 'Loading purchase lots…'
+                              : _heatLots.isEmpty
+                                  ? null
+                                  : 'Suggestions from purchases for this material',
+                          suffixIcon: _heatLotsLoading
+                              ? const Padding(
+                                  padding: EdgeInsets.all(14),
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                        onChanged: (v) => _heatCtrl.text = v,
+                        onSubmitted: (_) => onFieldSubmitted(),
+                      );
+                    },
+                    optionsViewBuilder: (context, onSelected, options) {
+                      final list = options.toList();
+                      if (list.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Align(
+                        alignment: Alignment.topLeft,
+                        child: Material(
+                          elevation: 4,
+                          borderRadius: BorderRadius.circular(8),
+                          clipBehavior: Clip.antiAlias,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: 220,
+                              maxWidth: constraints.maxWidth,
+                            ),
+                            child: ListView.builder(
+                              padding: EdgeInsets.zero,
+                              shrinkWrap: true,
+                              itemCount: list.length,
+                              itemBuilder: (context, i) {
+                                final lot = list[i];
+                                final highlighted =
+                                    AutocompleteHighlightedOption.of(
+                                          context,
+                                        ) ==
+                                        i;
+                                return InkWell(
+                                  onTap: () => onSelected(lot),
+                                  child: Container(
+                                    color: highlighted
+                                        ? theme.colorScheme.primary
+                                            .withValues(alpha: 0.08)
+                                        : null,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                    child: Text(lot),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _notesCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Notes (optional)',
+                ),
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Print sticker after save'),
+                value: _printAfter,
+                onChanged: _saving
+                    ? null
+                    : (v) => setState(() => _printAfter = v ?? true),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: _saving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Add'),
+        ),
+      ],
+    );
+  }
 }
 
 /// Edit an on-shelf remnant (length, location, heat, notes).
@@ -994,6 +1135,15 @@ class _CutPieceDialogState extends State<_CutPieceDialog> {
     );
   }
 
+  void _useEntirePiece() {
+    setState(() {
+      _lengthCtrl.text = formatInchesValue(widget.piece.lengthIn);
+      _qtyCtrl.text = '1';
+      // Kerf would make full length not fit (cut + kerf > on shelf).
+      _useKerf = false;
+    });
+  }
+
   Future<void> _submit() async {
     final plan = _plan;
     final cut = _cutIn;
@@ -1281,7 +1431,18 @@ class _CutPieceDialogState extends State<_CutPieceDialog> {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _saving ? null : _useEntirePiece,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: Text('Use entire piece (${piece.lengthLabel})'),
+                ),
+              ),
+              const SizedBox(height: 8),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

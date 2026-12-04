@@ -3057,6 +3057,29 @@ class PocketBaseService {
     }
   }
 
+  /// Distinct heat/lot values from purchase lines for one catalog material.
+  Future<List<String>> getHeatLotsForMaterial(String materialId) async {
+    if (materialId.trim().isEmpty) return const [];
+    try {
+      final records = await pb.collection('purchase_items').getFullList(
+        filter:
+            'material = "$materialId" && line_type = "material" && heat_lot != ""',
+        sort: '-purchase.purchase_date',
+      );
+      final lots = <String>[];
+      for (final r in records) {
+        final lot = (r.data['heat_lot'] ?? '').toString().trim();
+        if (lot.isEmpty) continue;
+        final exists = lots.any((x) => x.toLowerCase() == lot.toLowerCase());
+        if (!exists) lots.add(lot);
+      }
+      return lots;
+    } catch (e) {
+      print('Error getting heat lots for material: $e');
+      return const [];
+    }
+  }
+
   /// Material catalog ids with purchase lines still waiting to be received
   /// onto the shelf (purchase date on/after [fromDate], remaining qty > 0).
   Future<Set<String>> getMaterialIdsPendingReceiveStock({
