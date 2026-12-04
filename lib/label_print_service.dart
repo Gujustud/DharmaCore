@@ -964,6 +964,98 @@ class LabelPrintService {
     );
   }
 
+
+
+  /// Fixed-length bag labels for packing small part bags.
+  static const double targetBagLabelLengthMm = 50;
+
+  static String _clipLineToWidth(String text, double fontSize, double maxWidth) {
+    final t = text.trim();
+    if (t.isEmpty) return '';
+    if (_measureLabelLine(t, fontSize) <= maxWidth) return t;
+    var out = t;
+    while (out.length > 1 && _measureLabelLine('$out…', fontSize) > maxWidth) {
+      out = out.substring(0, out.length - 1);
+    }
+    return '$out…';
+  }
+
+  /// Generate a fixed-format bag label with up to four left-aligned lines.
+  static Future<Uint8List> generateBagLabelImage({
+    required List<String> lines,
+    int? width,
+    int? height,
+  }) async {
+    final imageHeight = height ?? labelHeightPx;
+    final imageWidth = width ??
+        math.max(80, (imageHeight * targetBagLabelLengthMm / tapeHeightMm18).round());
+    final s = imageHeight / labelHeightPx;
+    final leftMargin = math.max(6.0, 14.0 * s);
+    final rightMargin = math.max(6.0, 14.0 * s);
+    final topPad = math.max(2.0, imageHeight * 0.05);
+    final lineGap = math.max(2.0, imageHeight * 0.03);
+    final fontSize = math.max(14.0, imageHeight * 0.14);
+    final textMax = math.max(24.0, imageWidth - leftMargin - rightMargin);
+
+    final normalized = [
+      for (var i = 0; i < 4; i++) i < lines.length ? lines[i] : '',
+    ];
+
+    final painters = <TextPainter>[];
+    for (final raw in normalized) {
+      final line = _clipLineToWidth(raw, fontSize, textMax);
+      final p = TextPainter(
+        text: TextSpan(text: line, style: _binLabelTextStyle(fontSize)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: textMax);
+      painters.add(p);
+    }
+
+    return _canvasLabelToPng(
+      imageWidth: imageWidth,
+      imageHeight: imageHeight,
+      rightPad: rightMargin.round(),
+      paint: (canvas) {
+        var y = topPad;
+        for (final p in painters) {
+          p.paint(canvas, Offset(leftMargin, y));
+          y += p.height + lineGap;
+        }
+      },
+    );
+  }
+
+  static Future<void> printBagLabel({
+    required String partNumber,
+    required String quantity,
+    String? material,
+    String? po,
+    bool includePartNumber = true,
+    bool includeQuantity = true,
+    bool includeMaterial = false,
+    bool includePo = false,
+  }) async {
+    final lines = <String>[];
+    if (includePartNumber) lines.add('Part number: ${partNumber.trim()}');
+    if (includeQuantity) lines.add('QTY: ${quantity.trim()}');
+    if (includeMaterial) lines.add('Material: ${(material ?? '').trim()}');
+    if (includePo) lines.add('PO: ${(po ?? '').trim()}');
+    if (lines.isEmpty) lines.add('Part number: ${partNumber.trim()}');
+
+    final height = await preferredLabelHeightPx(tapeHeightMm: tapeHeightMm18);
+    final pngBytes = await generateBagLabelImage(
+      lines: lines,
+      height: height,
+    );
+    await sendLabelPng(
+      pngBytes,
+      jobName: 'bag-label',
+      tapeHeightMm: tapeHeightMm18,
+      lengthMm: targetBagLabelLengthMm,
+    );
+  }
   static Future<void> printMaterialLabel({
     required String line1,
     required String line2,

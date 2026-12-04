@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,6 +8,7 @@ import 'workspace_layout.dart';
 import 'workspace_scaffold.dart';
 import 'auth_service.dart';
 import 'drawer_behavior.dart';
+import 'label_print_service.dart';
 import 'material_lot_picker.dart';
 import 'material_stock_dialogs.dart' show JobMaterialCutsSection;
 import 'packing_slip_screen.dart';
@@ -2082,7 +2084,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> with AutoOpenDrawerMi
                     ),
                   ),
                 ),
-                const SizedBox(width: 48), // delete button gutter
+                const SizedBox(width: 96), // print + delete gutters
               ],
             ),
           ),
@@ -2134,11 +2136,20 @@ class _JobDetailScreenState extends State<JobDetailScreen> with AutoOpenDrawerMi
                     ),
                   ),
                   SizedBox(
-                    width: 48,
-                    child: IconButton(
-                      tooltip: 'Remove (not ordered)',
-                      onPressed: () => setState(() => _jobLines.removeAt(i)),
-                      icon: const Icon(Icons.delete_outline),
+                    width: 96,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Print bag label',
+                          onPressed: () => _openPartBagLabelDialog(i),
+                          icon: const Icon(Icons.print_outlined),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove (not ordered)',
+                          onPressed: () => setState(() => _jobLines.removeAt(i)),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -2147,6 +2158,179 @@ class _JobDetailScreenState extends State<JobDetailScreen> with AutoOpenDrawerMi
           }),
         ],
       ],
+    );
+  }
+
+
+
+  Future<void> _openPartBagLabelDialog(int index) async {
+    if (index < 0 || index >= _jobLines.length) return;
+    final line = _jobLines[index];
+    final partCtrl = TextEditingController(
+      text: '${line['description'] ?? ''}'.trim(),
+    );
+    final qtyCtrl = TextEditingController(
+      text: '${line['quantity'] ?? 1}'.trim(),
+    );
+    final materialCtrl = TextEditingController(
+      text: _materialLotController.text.trim().isNotEmpty
+          ? _materialLotController.text.trim()
+          : _materialSourceController.text.trim(),
+    );
+    final poCtrl = TextEditingController(text: _poNumberController.text.trim());
+
+    var usePart = true;
+    var useQty = true;
+    var useMaterial = false;
+    var usePo = false;
+    var printing = false;
+
+    Future<void> handlePrint(StateSetter setDialogState) async {
+      if (printing) return;
+      if (!usePart && !useQty && !useMaterial && !usePo) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Select at least one field to print.')),
+        );
+        return;
+      }
+      setDialogState(() => printing = true);
+      try {
+        await LabelPrintService.printBagLabel(
+          partNumber: partCtrl.text,
+          quantity: qtyCtrl.text,
+          material: materialCtrl.text,
+          po: poCtrl.text,
+          includePartNumber: usePart,
+          includeQuantity: useQty,
+          includeMaterial: useMaterial,
+          includePo: usePo,
+        );
+        if (!mounted) return;
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              kIsWeb
+                  ? 'Opened system print for bag label (${LabelPrintService.targetBagLabelLengthMm.round()}mm).'
+                  : 'Bag label sent to Brother printer.',
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Print failed: $e'), backgroundColor: Colors.red),
+          );
+        }
+      } finally {
+        if (mounted) setDialogState(() => printing = false);
+      }
+    }
+
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Print bag label'),
+            content: SizedBox(
+              width: 520,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _bagRow(
+                    label: 'Part number',
+                    checked: usePart,
+                    onChecked: (v) => setDialogState(() => usePart = v),
+                    controller: partCtrl,
+                  ),
+                  _bagRow(
+                    label: 'QTY',
+                    checked: useQty,
+                    onChecked: (v) => setDialogState(() => useQty = v),
+                    controller: qtyCtrl,
+                  ),
+                  _bagRow(
+                    label: 'Material',
+                    checked: useMaterial,
+                    onChecked: (v) => setDialogState(() => useMaterial = v),
+                    controller: materialCtrl,
+                  ),
+                  _bagRow(
+                    label: 'PO',
+                    checked: usePo,
+                    onChecked: (v) => setDialogState(() => usePo = v),
+                    controller: poCtrl,
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: printing ? null : () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton.icon(
+                onPressed: printing ? null : () => handlePrint(setDialogState),
+                icon: printing
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.print, size: 16),
+                label: const Text('Print'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    partCtrl.dispose();
+    qtyCtrl.dispose();
+    materialCtrl.dispose();
+    poCtrl.dispose();
+  }
+
+  Widget _bagRow({
+    required String label,
+    required bool checked,
+    required ValueChanged<bool> onChecked,
+    required TextEditingController controller,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 130,
+            child: CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              value: checked,
+              title: Text(label),
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: (v) => onChecked(v ?? false),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              enabled: checked,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
