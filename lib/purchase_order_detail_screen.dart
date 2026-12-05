@@ -53,6 +53,9 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
   bool _gstChecked = false;
   bool _pstChecked = false;
   bool _depositChecked = false;
+  /// When true, deposit is committed: show formatted text, hide the input.
+  bool _depositCommitted = false;
+  double? _depositValue;
   bool _loading = true;
   bool _saving = false;
   String? _id;
@@ -81,33 +84,10 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       );
 
-  /// Outline only — use with [_labeledField] so the title sits above, not in the border.
-  InputDecoration get _outlineOnly => const InputDecoration(
-        border: OutlineInputBorder(),
-        isDense: true,
-        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      );
-
   Widget _fixedHeightField(Widget child) => SizedBox(
         height: _fieldHeight,
         child: child,
       );
-
-  Widget _labeledField(String title, Widget field) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-        ),
-        const SizedBox(height: 4),
-        field,
-      ],
-    );
-  }
 
   @override
   void initState() {
@@ -152,7 +132,9 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         _pstChecked = po.includePst;
         if (po.deposit != null && po.deposit! > 0) {
           _depositChecked = true;
-          _depositCtrl.text = po.deposit!.toStringAsFixed(2);
+          _depositCommitted = true;
+          _depositValue = po.deposit;
+          _depositCtrl.text = _moneyFmt.format(po.deposit!);
         }
         final lineRecords = await pb.getPurchaseOrderLines(po.id);
         _lines = [
@@ -241,9 +223,45 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
 
   double? _depositAmount() {
     if (!_depositChecked) return null;
+    if (_depositCommitted && _depositValue != null) {
+      return _round2(_depositValue!);
+    }
     final v = _parseMoneyInput(_depositCtrl.text);
     if (v == null || v <= 0) return null;
     return _round2(v);
+  }
+
+  void _commitDepositFromField() {
+    final v = _parseMoneyInput(_depositCtrl.text);
+    setState(() {
+      if (v == null || v <= 0) {
+        _depositCommitted = false;
+        _depositValue = null;
+        _depositCtrl.clear();
+        return;
+      }
+      _depositValue = _round2(v);
+      _depositCommitted = true;
+      _depositCtrl.text = _moneyFmt.format(_depositValue!);
+    });
+  }
+
+  void _onDepositCheckbox(bool? checked) {
+    setState(() {
+      final on = checked == true;
+      if (!on) {
+        _depositChecked = false;
+        _depositCommitted = false;
+        _depositValue = null;
+        _depositCtrl.clear();
+        return;
+      }
+      // Turning on always starts a fresh entry (toggle off/on to re-edit).
+      _depositChecked = true;
+      _depositCommitted = false;
+      _depositValue = null;
+      _depositCtrl.clear();
+    });
   }
 
   double? _balanceAmount() {
@@ -582,46 +600,37 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         const SizedBox(height: 12),
         // Same 3 columns — Supplier / Order ref / Linked job
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              child: _labeledField(
-                'Supplier',
-                _fixedHeightField(
-                  SupplierSearchField(
-                    suppliers: _suppliers,
-                    selectedSupplierId: _supplierId,
-                    noneOptionLabel: 'Select supplier',
-                    decoration: _outlineOnly,
-                    onSupplierSelected: _onSupplierSelected,
-                  ),
+              child: _fixedHeightField(
+                SupplierSearchField(
+                  suppliers: _suppliers,
+                  selectedSupplierId: _supplierId,
+                  noneOptionLabel: 'Select supplier',
+                  decoration: _dec('Supplier'),
+                  onSupplierSelected: _onSupplierSelected,
                 ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _labeledField(
-                'Order reference',
-                _fixedHeightField(
-                  TextField(
-                    controller: _orderRefCtrl,
-                    decoration: _outlineOnly,
-                  ),
+              child: _fixedHeightField(
+                TextField(
+                  controller: _orderRefCtrl,
+                  decoration: _dec('Order reference'),
                 ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _labeledField(
-                'Linked job',
-                _fixedHeightField(
-                  JobSearchField(
-                    jobs: _jobs,
-                    selectedJobId: _jobId,
-                    noneOptionLabel: '— None —',
-                    decoration: _outlineOnly,
-                    onJobSelected: (id) => setState(() => _jobId = id),
-                  ),
+              child: _fixedHeightField(
+                JobSearchField(
+                  jobs: _jobs,
+                  selectedJobId: _jobId,
+                  noneOptionLabel: '— None —',
+                  decoration: _dec('Linked job'),
+                  onJobSelected: (id) => setState(() => _jobId = id),
                 ),
               ),
             ),
@@ -632,24 +641,18 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: _labeledField(
-                'Ship to',
-                TextField(
-                  controller: _shipToCtrl,
-                  maxLines: 3,
-                  decoration: _outlineOnly,
-                ),
+              child: TextField(
+                controller: _shipToCtrl,
+                maxLines: 3,
+                decoration: _dec('Ship to'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _labeledField(
-                'Notes',
-                TextField(
-                  controller: _notesCtrl,
-                  maxLines: 3,
-                  decoration: _outlineOnly,
-                ),
+              child: TextField(
+                controller: _notesCtrl,
+                maxLines: 3,
+                decoration: _dec('Notes'),
               ),
             ),
           ],
@@ -775,7 +778,6 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                       expands: true,
                       maxLines: null,
                       minLines: null,
-                      style: const TextStyle(fontSize: 13),
                       decoration: _dec('Subtotal').copyWith(
                         alignLabelWithHint: true,
                       ),
@@ -827,10 +829,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                     const SizedBox(width: 12),
                     Checkbox(
                       value: _depositChecked,
-                      onChanged: (v) => setState(() {
-                        _depositChecked = v == true;
-                        if (!_depositChecked) _depositCtrl.clear();
-                      }),
+                      onChanged: _onDepositCheckbox,
                     ),
                     const Text('Deposit'),
                   ],
@@ -848,44 +847,37 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                         fontWeight: FontWeight.w600,
                       ),
                 ),
-                if (_depositChecked) ...[
+                if (_depositChecked && !_depositCommitted) ...[
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Deposit:'),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 140,
-                        height: 40,
-                        child: TextField(
-                          controller: _depositCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(fontSize: 14),
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 10,
-                            ),
-                            hintText: '0.00',
-                          ),
-                          onChanged: (_) => setState(() {}),
-                        ),
+                  SizedBox(
+                    width: 160,
+                    height: 40,
+                    child: TextField(
+                      controller: _depositCtrl,
+                      autofocus: true,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
                       ),
-                      const SizedBox(width: 6),
-                      Text(_currency),
-                    ],
+                      textAlign: TextAlign.right,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        hintText: 'Deposit amount',
+                      ),
+                      onEditingComplete: _commitDepositFromField,
+                      onTapOutside: (_) => _commitDepositFromField(),
+                    ),
                   ),
-                  const SizedBox(height: 6),
+                ],
+                if (_depositChecked && _depositCommitted && deposit != null) ...[
+                  const SizedBox(height: 4),
+                  Text('Deposit: ${_money(deposit)}'),
                   Text(
-                    deposit == null
-                        ? 'Balance: —'
-                        : 'Balance: ${_money(balance ?? 0)}',
+                    'Balance: ${_money(balance ?? 0)}',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
