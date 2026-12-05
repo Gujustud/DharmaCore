@@ -173,6 +173,8 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
   String _money(double amount) =>
       '\$${_moneyFmt.format(amount)} $_currency';
 
+  String _moneyAmount(double amount) => '\$${_moneyFmt.format(amount)}';
+
   double _round2(double v) => (v * 100).roundToDouble() / 100;
 
   double? _linesSubtotal() {
@@ -639,9 +641,15 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           final unit = (line['unit_price'] as num?)?.toDouble();
           final qty = (line['quantity'] as num?) ?? 1;
           final lineTotal = unit == null ? null : qty * unit;
+          final descText = '${line['description'] ?? ''}';
+          final descLines =
+              descText.isEmpty ? 1 : '\n'.allMatches(descText).length + 1;
+          final rowHeight =
+              (_fieldHeight + (descLines - 1) * 22.0).clamp(_fieldHeight, 160.0);
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: IntrinsicHeight(
+            child: SizedBox(
+              height: rowHeight,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -671,8 +679,12 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                   Expanded(
                     child: _PoLineDescriptionField(
                       key: ValueKey('po_desc_${line['id'] ?? 'n'}_$i'),
-                      initialValue: '${line['description'] ?? ''}',
-                      onChanged: (v) => _lines[i]['description'] = v,
+                      initialValue: descText,
+                      decoration: _dec('Description'),
+                      onChanged: (v) {
+                        _lines[i]['description'] = v;
+                        setState(() {});
+                      },
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -706,14 +718,14 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
-                    width: 130,
+                    width: 168,
                     child: TextFormField(
                       key: ValueKey(
                         'po_sub_${line['id'] ?? 'n'}_${lineTotal}_$i',
                       ),
                       initialValue: lineTotal == null
                           ? '—'
-                          : _money(_round2(lineTotal.toDouble())),
+                          : _moneyAmount(_round2(lineTotal.toDouble())),
                       readOnly: true,
                       textAlignVertical: TextAlignVertical.center,
                       expands: true,
@@ -892,14 +904,16 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
   }
 }
 
-/// Line description: multiline; Shift+Enter inserts a new line.
+/// Line description: fills row height; Shift+Enter inserts a new line.
 class _PoLineDescriptionField extends StatefulWidget {
   final String initialValue;
+  final InputDecoration decoration;
   final ValueChanged<String> onChanged;
 
   const _PoLineDescriptionField({
     super.key,
     required this.initialValue,
+    required this.decoration,
     required this.onChanged,
   });
 
@@ -950,6 +964,7 @@ class _PoLineDescriptionFieldState extends State<_PoLineDescriptionField> {
       selection: TextSelection.collapsed(offset: start + 1),
     );
     widget.onChanged(next);
+    setState(() {});
     return KeyEventResult.handled;
   }
 
@@ -958,16 +973,13 @@ class _PoLineDescriptionFieldState extends State<_PoLineDescriptionField> {
     return TextField(
       controller: _controller,
       focusNode: _focusNode,
-      minLines: 1,
-      maxLines: 6,
+      expands: true,
+      maxLines: null,
+      minLines: null,
+      textAlignVertical: TextAlignVertical.center,
       keyboardType: TextInputType.multiline,
       textInputAction: TextInputAction.newline,
-      decoration: const InputDecoration(
-        labelText: 'Description',
-        border: OutlineInputBorder(),
-        isDense: true,
-        alignLabelWithHint: true,
-      ),
+      decoration: widget.decoration.copyWith(alignLabelWithHint: true),
       onChanged: widget.onChanged,
     );
   }
