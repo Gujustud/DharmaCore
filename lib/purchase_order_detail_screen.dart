@@ -284,10 +284,15 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
       return;
     }
     try {
+      final statusLabel = _statuses
+          .where((s) => s.$1 == _status)
+          .map((s) => s.$2)
+          .firstWhere((_) => true, orElse: () => _status);
       final bytes = await buildPurchaseOrderPdf(
         PurchaseOrderPdfData(
           poNumber: _poNumberCtrl.text.trim(),
           poDate: date,
+          statusLabel: statusLabel,
           supplierLines: _supplierPdfLines(),
           jobLabel: _jobPdfLabel(),
           shipTo: _shipToCtrl.text.trim(),
@@ -495,39 +500,47 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           final line = _lines[i];
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 72,
-                  child: TextFormField(
-                    key: ValueKey('po_qty_${line['id'] ?? 'n'}_$i'),
-                    initialValue: '${line['quantity'] ?? 1}',
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Qty',
-                      border: OutlineInputBorder(),
-                      isDense: true,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: 72,
+                    child: TextFormField(
+                      key: ValueKey('po_qty_${line['id'] ?? 'n'}_$i'),
+                      initialValue: '${line['quantity'] ?? 1}',
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      textAlignVertical: TextAlignVertical.center,
+                      expands: true,
+                      maxLines: null,
+                      minLines: null,
+                      decoration: const InputDecoration(
+                        labelText: 'Qty',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                        alignLabelWithHint: true,
+                      ),
+                      onChanged: (v) {
+                        _lines[i]['quantity'] = num.tryParse(v.trim()) ?? 1;
+                      },
                     ),
-                    onChanged: (v) {
-                      _lines[i]['quantity'] = num.tryParse(v.trim()) ?? 1;
-                    },
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _PoLineDescriptionField(
-                    key: ValueKey('po_desc_${line['id'] ?? 'n'}_$i'),
-                    initialValue: '${line['description'] ?? ''}',
-                    onChanged: (v) => _lines[i]['description'] = v,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _PoLineDescriptionField(
+                      key: ValueKey('po_desc_${line['id'] ?? 'n'}_$i'),
+                      initialValue: '${line['description'] ?? ''}',
+                      onChanged: (v) => _lines[i]['description'] = v,
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Remove line',
-                  onPressed: () => setState(() => _lines.removeAt(i)),
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
+                  IconButton(
+                    tooltip: 'Remove line',
+                    onPressed: () => setState(() => _lines.removeAt(i)),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ],
+              ),
             ),
           );
         }),

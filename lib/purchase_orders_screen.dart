@@ -239,15 +239,18 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
             ? 'Job ${o.jobNumber}'
             : null;
 
+        final refText = 'Ref: $poNumber';
         final hoverBits = <String>[
           supplier,
           dateText,
+          refText,
           statusText,
           if (jobText != null) jobText,
         ];
         final hoverMessage = hoverBits.join('\n');
 
         Widget cardBody({required bool isWideCard}) {
+          // Match Purchases: supplier first, Ref under / beside — not PO # first.
           if (compactMaster) {
             return Row(
               children: [
@@ -256,13 +259,13 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        poNumber,
+                        supplier,
                         style: titleStyle,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        supplier,
+                        refText,
                         style: muted,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -281,23 +284,17 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
               children: [
                 Expanded(
                   child: Text(
-                    poNumber,
-                    style: titleStyle,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(
                     supplier,
-                    style: muted,
+                    style: titleStyle,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 const SizedBox(width: 16),
                 Text(dateText, style: muted),
                 const SizedBox(width: 20),
-                Text(statusText, style: muted),
+                Text(refText, style: muted),
+                const SizedBox(width: 20),
+                Text(statusText, style: titleStyle),
                 if (jobText != null) ...[
                   const SizedBox(width: 20),
                   Text(jobText, style: muted),
@@ -316,11 +313,11 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(poNumber, style: titleStyle),
+                    Text(supplier, style: titleStyle),
                     const SizedBox(height: 4),
-                    Text(supplier, style: muted),
                     Text(dateText, style: muted),
-                    Text(statusText, style: muted),
+                    Text(refText, style: muted),
+                    Text(statusText, style: titleStyle),
                     if (jobText != null) Text(jobText, style: muted),
                   ],
                 ),
