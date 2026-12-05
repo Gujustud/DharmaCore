@@ -81,6 +81,9 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         labelText: label,
         border: const OutlineInputBorder(),
         isDense: true,
+        // Keep the title on the outline even when the field is empty
+        // (otherwise multiline/empty fields center the label inside).
+        floatingLabelBehavior: FloatingLabelBehavior.always,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       );
 

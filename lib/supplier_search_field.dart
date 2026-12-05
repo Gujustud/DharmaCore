@@ -58,12 +58,16 @@ class SupplierSearchField extends StatelessWidget {
         }
       },
       fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+        final hasLabel = (decoration.labelText ?? '').trim().isNotEmpty;
         return TextField(
           controller: controller,
           focusNode: focusNode,
           style: const TextStyle(fontSize: 14),
           decoration: decoration.copyWith(
-            hintText: 'Search suppliers…',
+            hintText: hasLabel ? null : 'Search suppliers…',
+            floatingLabelBehavior: hasLabel
+                ? FloatingLabelBehavior.always
+                : decoration.floatingLabelBehavior,
             suffixIcon: const Icon(Icons.search, size: 20),
           ),
           onSubmitted: (_) => onFieldSubmitted(),

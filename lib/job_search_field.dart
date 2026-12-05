@@ -82,12 +82,18 @@ class JobSearchField extends StatelessWidget {
         }
       },
       fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+        final hasLabel = (decoration.labelText ?? '').trim().isNotEmpty;
         return TextField(
           controller: controller,
           focusNode: focusNode,
           style: const TextStyle(fontSize: 14),
           decoration: decoration.copyWith(
-            hintText: 'Search jobs…',
+            // Don't replace a floating label with a hint — empty fields
+            // would lose the in-border title.
+            hintText: hasLabel ? null : 'Search jobs…',
+            floatingLabelBehavior: hasLabel
+                ? FloatingLabelBehavior.always
+                : decoration.floatingLabelBehavior,
             suffixIcon: const Icon(Icons.search, size: 20),
           ),
           onSubmitted: (_) => onFieldSubmitted(),
