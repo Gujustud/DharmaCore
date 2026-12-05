@@ -287,34 +287,6 @@ class AppDrawer extends StatelessWidget {
                 );
               },
             ),
-          if (showWiki)
-            DrawerNavTile(
-              icon: Icons.menu_book_outlined,
-              title: 'Wiki',
-              onTap: () {
-                maybeCloseDrawer(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (context) => const WikiScreen(),
-                  ),
-                );
-              },
-            ),
-          if (showMaintenance)
-            DrawerNavTile(
-              icon: Icons.build_circle_outlined,
-              title: 'Maintenance',
-              onTap: () {
-                maybeCloseDrawer(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (context) => const MaintenanceScreen(),
-                  ),
-                );
-              },
-            ),
           if (showPurchases)
             DrawerNavTile(
               icon: Icons.shopping_cart_outlined,
@@ -325,6 +297,20 @@ class AppDrawer extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (context) => const PurchasesScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showMaterials)
+            DrawerNavTile(
+              icon: Icons.view_in_ar_outlined,
+              title: 'Material',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const MaterialHistoryScreen(),
                   ),
                 );
               },
@@ -343,16 +329,30 @@ class AppDrawer extends StatelessWidget {
                 );
               },
             ),
-          if (showMaterials)
+          if (showMaintenance)
             DrawerNavTile(
-              icon: Icons.view_in_ar_outlined,
-              title: 'Material',
+              icon: Icons.build_circle_outlined,
+              title: 'Maintenance',
               onTap: () {
                 maybeCloseDrawer(context);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (context) => const MaterialHistoryScreen(),
+                  MaterialPageRoute<void>(
+                    builder: (context) => const MaintenanceScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showWiki)
+            DrawerNavTile(
+              icon: Icons.menu_book_outlined,
+              title: 'Wiki',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (context) => const WikiScreen(),
                   ),
                 );
               },
