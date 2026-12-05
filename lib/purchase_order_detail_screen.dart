@@ -59,6 +59,23 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
 
   bool get _isNew => _id == null;
 
+  String get _title =>
+      _isNew ? 'New Purchase Order' : 'Edit Purchase Order';
+
+  static const double _fieldHeight = 48;
+
+  InputDecoration _dec(String label) => InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      );
+
+  Widget _fixedHeightField(Widget child) => SizedBox(
+        height: _fieldHeight,
+        child: child,
+      );
+
   @override
   void initState() {
     super.initState();
@@ -374,106 +391,117 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
     }
   }
 
+  Widget _buildEmbeddedHeader(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: scheme.outlineVariant),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(
+                  _title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Close',
+              onPressed: widget.onClosed,
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _body() {
     if (_loading) return const Center(child: CircularProgressIndicator());
+    final total = _linesTotal();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Same 3-column rhythm so fields stack cleanly.
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              child: TextField(
-                controller: _poNumberCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'PO number',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+              child: _fixedHeightField(
+                TextField(
+                  controller: _poNumberCtrl,
+                  decoration: _dec('PO number'),
                 ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: AppDateField(
-                controller: _dateCtrl,
-                isDense: true,
-                firstDate: DateTime(2020),
-                lastDate: DateTime(2100),
-                decoration: const InputDecoration(
-                  labelText: 'Date',
-                  border: OutlineInputBorder(),
+              child: _fixedHeightField(
+                AppDateField(
+                  controller: _dateCtrl,
                   isDense: true,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2100),
+                  decoration: _dec('Date'),
                 ),
               ),
             ),
             const SizedBox(width: 12),
-            SizedBox(
-              width: 110,
-              child: DropdownButtonFormField<String>(
-                // ignore: deprecated_member_use
-                value: _currency == 'USD' ? 'USD' : 'CAD',
-                decoration: const InputDecoration(
-                  labelText: 'Currency',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+            Expanded(
+              child: _fixedHeightField(
+                DropdownButtonFormField<String>(
+                  // ignore: deprecated_member_use
+                  value: _statuses.any((s) => s.$1 == _status)
+                      ? _status
+                      : 'draft',
+                  decoration: _dec('Status'),
+                  items: [
+                    for (final s in _statuses)
+                      DropdownMenuItem(value: s.$1, child: Text(s.$2)),
+                  ],
+                  onChanged: (v) => setState(() => _status = v ?? 'draft'),
                 ),
-                items: const [
-                  DropdownMenuItem(value: 'CAD', child: Text('CAD')),
-                  DropdownMenuItem(value: 'USD', child: Text('USD')),
-                ],
-                onChanged: (v) =>
-                    setState(() => _currency = v == 'USD' ? 'USD' : 'CAD'),
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               flex: 2,
-              child: SupplierSearchField(
-                suppliers: _suppliers,
-                selectedSupplierId: _supplierId,
-                noneOptionLabel: 'Select supplier',
-                decoration: const InputDecoration(
-                  labelText: 'Supplier',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+              child: _fixedHeightField(
+                SupplierSearchField(
+                  suppliers: _suppliers,
+                  selectedSupplierId: _supplierId,
+                  noneOptionLabel: 'Select supplier',
+                  decoration: _dec('Supplier'),
+                  onSupplierSelected: _onSupplierSelected,
                 ),
-                onSupplierSelected: _onSupplierSelected,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: DropdownButtonFormField<String>(
-                // ignore: deprecated_member_use
-                value:
-                    _statuses.any((s) => s.$1 == _status) ? _status : 'draft',
-                decoration: const InputDecoration(
-                  labelText: 'Status',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+              child: _fixedHeightField(
+                JobSearchField(
+                  jobs: _jobs,
+                  selectedJobId: _jobId,
+                  noneOptionLabel: '— None —',
+                  decoration: _dec('Linked job'),
+                  onJobSelected: (id) => setState(() => _jobId = id),
                 ),
-                items: [
-                  for (final s in _statuses)
-                    DropdownMenuItem(value: s.$1, child: Text(s.$2)),
-                ],
-                onChanged: (v) => setState(() => _status = v ?? 'draft'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: JobSearchField(
-                jobs: _jobs,
-                selectedJobId: _jobId,
-                noneOptionLabel: '— None —',
-                decoration: const InputDecoration(
-                  labelText: 'Linked job',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                onJobSelected: (id) => setState(() => _jobId = id),
               ),
             ),
           ],
@@ -486,11 +514,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
               child: TextField(
                 controller: _shipToCtrl,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Ship to',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
+                decoration: _dec('Ship to'),
               ),
             ),
             const SizedBox(width: 12),
@@ -498,11 +522,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
               child: TextField(
                 controller: _notesCtrl,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Notes',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
+                decoration: _dec('Notes'),
               ),
             ),
           ],
@@ -510,7 +530,12 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         const SizedBox(height: 16),
         Row(
           children: [
-            Text('Lines', style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Lines',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
             const Spacer(),
             OutlinedButton.icon(
               onPressed: () {
@@ -550,10 +575,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                       expands: true,
                       maxLines: null,
                       minLines: null,
-                      decoration: const InputDecoration(
-                        labelText: 'Qty',
-                        border: OutlineInputBorder(),
-                        isDense: true,
+                      decoration: _dec('Qty').copyWith(
                         alignLabelWithHint: true,
                       ),
                       onChanged: (v) {
@@ -574,10 +596,11 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
-                    width: 96,
+                    width: 140,
                     child: TextFormField(
                       key: ValueKey('po_unit_${line['id'] ?? 'n'}_$i'),
-                      initialValue: unit == null ? '' : unit.toStringAsFixed(2),
+                      initialValue:
+                          unit == null ? '' : unit.toStringAsFixed(2),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
@@ -585,10 +608,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                       expands: true,
                       maxLines: null,
                       minLines: null,
-                      decoration: InputDecoration(
-                        labelText: 'Unit ($_currency)',
-                        border: const OutlineInputBorder(),
-                        isDense: true,
+                      decoration: _dec('Unit').copyWith(
                         alignLabelWithHint: true,
                       ),
                       onChanged: (v) {
@@ -603,14 +623,17 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                       },
                     ),
                   ),
-                  if (lineTotal != null)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8, top: 12),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 110,
+                    child: InputDecorator(
+                      decoration: _dec('Subtotal'),
                       child: Text(
-                        _money(lineTotal),
-                        style: Theme.of(context).textTheme.bodySmall,
+                        lineTotal == null ? '—' : _money(lineTotal),
+                        style: const TextStyle(fontSize: 14),
                       ),
                     ),
+                  ),
                   IconButton(
                     tooltip: 'Remove line',
                     onPressed: () => setState(() => _lines.removeAt(i)),
@@ -621,18 +644,39 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
             ),
           );
         }),
-        if (_linesTotal() != null) ...[
-          const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              'Total: ${_money(_linesTotal()!)}',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+        const SizedBox(height: 16),
+        // Match Purchases: USD toggle + total on the right.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Spacer(),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Checkbox(
+                      value: _currency == 'USD',
+                      onChanged: (v) => setState(
+                        () => _currency = v == true ? 'USD' : 'CAD',
+                      ),
+                    ),
+                    const Text('USD'),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  total == null ? 'Total: —' : 'Total: ${_money(total)}',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ],
             ),
-          ),
-        ],
+            const SizedBox(width: 60),
+          ],
+        ),
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
@@ -674,28 +718,30 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
   @override
   Widget build(BuildContext context) {
     if (widget.embedded) {
-      return Column(
-        children: [
-          Material(
-            elevation: 1,
-            child: ListTile(
-              title: Text(_isNew ? 'New purchase order' : _poNumberCtrl.text),
-              trailing: IconButton(
-                tooltip: 'Close',
-                onPressed: widget.onClosed,
-                icon: const Icon(Icons.close),
-              ),
+      final scheme = Theme.of(context).colorScheme;
+      return Material(
+        color: scheme.surface,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(color: scheme.outlineVariant),
             ),
           ),
-          Expanded(child: _body()),
-        ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildEmbeddedHeader(context),
+              Expanded(child: _body()),
+            ],
+          ),
+        ),
       );
     }
 
     return WorkspaceScaffold(
       scaffoldKey: _scaffoldKey,
       appBar: AppBar(
-        title: Text(_isNew ? 'New purchase order' : _poNumberCtrl.text),
+        title: Text(_title),
         leading: workspaceMenuLeading(context),
       ),
       body: _body(),
