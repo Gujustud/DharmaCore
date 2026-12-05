@@ -3018,13 +3018,21 @@ class PocketBaseService {
 
   Future<List<dynamic>> getPurchaseOrders() async {
     try {
+      // Live shop PB 400s on multi-field sorts that include `created`.
       return await pb.collection('purchase_orders').getFullList(
-        sort: '-po_date,-created',
+        sort: '-po_date',
         expand: 'supplier,job',
       );
     } catch (e) {
-      print('Error getting purchase orders: $e');
-      rethrow;
+      print('Error getting purchase orders (with expand): $e');
+      try {
+        return await pb.collection('purchase_orders').getFullList(
+          sort: '-po_date',
+        );
+      } catch (e2) {
+        print('Error getting purchase orders: $e2');
+        rethrow;
+      }
     }
   }
 
@@ -3116,9 +3124,10 @@ class PocketBaseService {
 
   Future<List<dynamic>> getPurchaseOrderLines(String purchaseOrderId) async {
     try {
+      // Live shop PB 400s on multi-field sorts that include `created`.
       return await pb.collection('purchase_order_lines').getFullList(
         filter: 'purchase_order = "$purchaseOrderId"',
-        sort: 'sort_order,created',
+        sort: 'sort_order',
       );
     } catch (e) {
       print('Error getting purchase order lines: $e');
