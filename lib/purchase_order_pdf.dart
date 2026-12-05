@@ -24,21 +24,25 @@ class PurchaseOrderPdfData {
     required this.poNumber,
     required this.poDate,
     required this.statusLabel,
+    required this.currency,
     required this.supplierLines,
     required this.jobLabel,
     required this.shipTo,
     required this.notes,
     required this.lines,
+    this.total,
   });
 
   final String poNumber;
   final DateTime poDate;
   final String statusLabel;
+  final String currency;
   final List<String> supplierLines;
   final String jobLabel;
   final String shipTo;
   final String notes;
   final List<PurchaseOrderPdfLine> lines;
+  final double? total;
 }
 
 Future<Uint8List> buildPurchaseOrderPdf(PurchaseOrderPdfData data) async {
@@ -241,7 +245,7 @@ pw.Widget _metaRow(PurchaseOrderPdfData data, DateFormat dateFmt) {
         metaCell('DATE', dateFmt.format(data.poDate)),
         metaCell('PO #', data.poNumber),
         metaCell('JOB', data.jobLabel),
-        metaCell('STATUS', data.statusLabel),
+        metaCell('CURRENCY', data.currency),
       ],
     ),
   );
@@ -267,35 +271,54 @@ pw.Widget _shipToBlock(String shipTo) {
 }
 
 pw.Widget _itemsTable(PurchaseOrderPdfData data) {
-  return pw.TableHelper.fromTextArray(
-    headers: const ['QTY', 'DESCRIPTION', 'UNIT'],
-    data: [
-      for (final line in data.lines)
-        [
-          '${line.quantity}',
-          line.description,
-          line.unitPrice == null ? '' : line.unitPrice!.toStringAsFixed(2),
+  final unitHeader = 'UNIT (${data.currency})';
+  return pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+    children: [
+      pw.TableHelper.fromTextArray(
+        headers: ['QTY', 'DESCRIPTION', unitHeader],
+        data: [
+          for (final line in data.lines)
+            [
+              '${line.quantity}',
+              line.description,
+              line.unitPrice == null
+                  ? ''
+                  : line.unitPrice!.toStringAsFixed(2),
+            ],
         ],
+        headerStyle: pw.TextStyle(
+          fontWeight: pw.FontWeight.bold,
+          fontSize: 9,
+          color: PdfColors.black,
+        ),
+        headerDecoration: const pw.BoxDecoration(color: PdfColors.white),
+        cellStyle: const pw.TextStyle(fontSize: 9),
+        cellAlignments: {
+          0: pw.Alignment.center,
+          1: pw.Alignment.centerLeft,
+          2: pw.Alignment.centerRight,
+        },
+        columnWidths: {
+          0: const pw.FixedColumnWidth(40),
+          1: const pw.FlexColumnWidth(4),
+          2: const pw.FixedColumnWidth(70),
+        },
+        border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.4),
+        headerHeight: 22,
+        cellPadding:
+            const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      ),
+      if (data.total != null) ...[
+        pw.SizedBox(height: 8),
+        pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            'Total: \$${data.total!.toStringAsFixed(2)} ${data.currency}',
+            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+          ),
+        ),
+      ],
     ],
-    headerStyle: pw.TextStyle(
-      fontWeight: pw.FontWeight.bold,
-      fontSize: 9,
-      color: PdfColors.black,
-    ),
-    headerDecoration: const pw.BoxDecoration(color: PdfColors.white),
-    cellStyle: const pw.TextStyle(fontSize: 9),
-    cellAlignments: {
-      0: pw.Alignment.center,
-      1: pw.Alignment.centerLeft,
-      2: pw.Alignment.centerRight,
-    },
-    columnWidths: {
-      0: const pw.FixedColumnWidth(40),
-      1: const pw.FlexColumnWidth(4),
-      2: const pw.FixedColumnWidth(50),
-    },
-    border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.4),
-    headerHeight: 22,
-    cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
   );
 }

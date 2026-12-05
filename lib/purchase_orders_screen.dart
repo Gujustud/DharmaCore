@@ -238,6 +238,10 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
         final jobText = (o.jobNumber != null && o.jobNumber!.isNotEmpty)
             ? 'Job ${o.jobNumber}'
             : null;
+        final cur = o.currency == 'USD' ? 'USD' : 'CAD';
+        final totalText = o.total != null
+            ? 'Total: \$${o.total!.toStringAsFixed(2)} $cur'
+            : (cur == 'USD' ? 'USD' : null);
 
         final refText = 'Ref: $poNumber';
         final hoverBits = <String>[
@@ -245,6 +249,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
           dateText,
           refText,
           statusText,
+          if (totalText != null) totalText,
           if (jobText != null) jobText,
         ];
         final hoverMessage = hoverBits.join('\n');
@@ -293,8 +298,13 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
                 Text(dateText, style: muted),
                 const SizedBox(width: 20),
                 Text(refText, style: muted),
-                const SizedBox(width: 20),
-                Text(statusText, style: titleStyle),
+                if (totalText != null) ...[
+                  const SizedBox(width: 20),
+                  Text(totalText, style: titleStyle),
+                ] else ...[
+                  const SizedBox(width: 20),
+                  Text(statusText, style: muted),
+                ],
                 if (jobText != null) ...[
                   const SizedBox(width: 20),
                   Text(jobText, style: muted),
@@ -317,7 +327,10 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
                     const SizedBox(height: 4),
                     Text(dateText, style: muted),
                     Text(refText, style: muted),
-                    Text(statusText, style: titleStyle),
+                    if (totalText != null)
+                      Text(totalText, style: titleStyle)
+                    else
+                      Text(statusText, style: muted),
                     if (jobText != null) Text(jobText, style: muted),
                   ],
                 ),

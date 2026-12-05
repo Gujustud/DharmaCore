@@ -1140,6 +1140,9 @@ class PurchaseOrder {
   final String? jobNumber;
   final String? notes;
   final String? shipTo;
+  final double? total;
+  /// Invoice currency: `CAD` (default) or `USD`. No FX conversion.
+  final String currency;
 
   PurchaseOrder({
     required this.id,
@@ -1152,6 +1155,8 @@ class PurchaseOrder {
     this.jobNumber,
     this.notes,
     this.shipTo,
+    this.total,
+    this.currency = 'CAD',
   });
 
   factory PurchaseOrder.fromRecord(dynamic record) {
@@ -1179,6 +1184,7 @@ class PurchaseOrder {
     } catch (_) {
       poDate = DateTime.now();
     }
+    final rawCurrency = '${data['currency'] ?? 'CAD'}'.trim().toUpperCase();
     return PurchaseOrder(
       id: record.id as String,
       poNumber: '${data['po_number'] ?? ''}'.trim(),
@@ -1190,6 +1196,8 @@ class PurchaseOrder {
       jobNumber: jobNumber,
       notes: data['notes']?.toString(),
       shipTo: data['ship_to']?.toString(),
+      total: (data['total'] as num?)?.toDouble(),
+      currency: rawCurrency == 'USD' ? 'USD' : 'CAD',
     );
   }
 }

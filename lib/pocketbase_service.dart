@@ -3056,12 +3056,15 @@ class PocketBaseService {
     String? jobId,
     String? notes,
     String? shipTo,
+    String currency = 'CAD',
+    double? total,
   }) async {
     try {
       final body = <String, dynamic>{
         'po_number': poNumber,
         'po_date': poDate.toIso8601String().split('T').first,
         'status': status,
+        'currency': currency == 'USD' ? 'USD' : 'CAD',
       };
       if (supplierId != null && supplierId.isNotEmpty) {
         body['supplier'] = supplierId;
@@ -3069,6 +3072,7 @@ class PocketBaseService {
       if (jobId != null && jobId.isNotEmpty) body['job'] = jobId;
       if (notes != null) body['notes'] = notes;
       if (shipTo != null) body['ship_to'] = shipTo;
+      if (total != null) body['total'] = total;
       return await pb.collection('purchase_orders').create(body: body);
     } catch (e) {
       print('Error creating purchase order: $e');
@@ -3085,6 +3089,9 @@ class PocketBaseService {
     String? jobId,
     String? notes,
     String? shipTo,
+    String? currency,
+    double? total,
+    bool clearTotal = false,
   }) async {
     try {
       final body = <String, dynamic>{};
@@ -3099,6 +3106,14 @@ class PocketBaseService {
       if (jobId != null) body['job'] = jobId.isEmpty ? null : jobId;
       if (notes != null) body['notes'] = notes;
       if (shipTo != null) body['ship_to'] = shipTo;
+      if (currency != null) {
+        body['currency'] = currency == 'USD' ? 'USD' : 'CAD';
+      }
+      if (clearTotal) {
+        body['total'] = null;
+      } else if (total != null) {
+        body['total'] = total;
+      }
       if (body.isEmpty) return;
       await pb.collection('purchase_orders').update(id, body: body);
     } catch (e) {

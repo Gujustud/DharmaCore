@@ -4,6 +4,7 @@ import 'package:printing/printing.dart';
 
 import 'app_date_field.dart';
 import 'drawer_behavior.dart';
+import 'job_search_field.dart';
 import 'models.dart';
 import 'pocketbase_service.dart';
 import 'purchase_order_pdf.dart';
@@ -45,6 +46,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
   String? _supplierId;
   String? _jobId;
   String _status = 'draft';
+  String _currency = 'CAD';
   bool _loading = true;
   bool _saving = false;
   String? _id;
@@ -92,6 +94,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         _supplierId = po.supplierId;
         _jobId = po.jobId;
         _status = po.status;
+        _currency = po.currency == 'USD' ? 'USD' : 'CAD';
         final lineRecords = await pb.getPurchaseOrderLines(po.id);
         _lines = [
           for (final r in lineRecords)
@@ -131,10 +134,22 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
     }
   }
 
-  String _jobLabel(dynamic job) {
-    final d = job.data as Map<String, dynamic>? ?? {};
-    final jn = '${d['job_number'] ?? ''}'.trim();
-    return jn.isEmpty ? job.id.toString() : jn;
+  String _money(double amount) =>
+      '\$${amount.toStringAsFixed(2)} $_currency';
+
+  double? _linesTotal() {
+    var sum = 0.0;
+    var any = false;
+    for (final line in _lines) {
+      final desc = '${line['description'] ?? ''}'.trim();
+      if (desc.isEmpty) continue;
+      final unit = (line['unit_price'] as num?)?.toDouble();
+      if (unit == null) continue;
+      final qty = (line['quantity'] as num?) ?? 1;
+      sum += qty * unit;
+      any = true;
+    }
+    return any ? sum : null;
   }
 
   String _supplierAddress(String? supplierId) {
@@ -186,7 +201,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
     if (_jobId == null || _jobId!.isEmpty) return '';
     try {
       final j = _jobs.firstWhere((x) => x.id == _jobId);
-      return _jobLabel(j);
+      return JobSearchField.labelFor(j);
     } catch (_) {
       return '';
     }
@@ -211,6 +226,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
     setState(() => _saving = true);
     try {
       final pb = PocketBaseService();
+      final total = _linesTotal();
       String id;
       if (_isNew) {
         final created = await pb.createPurchaseOrder(
@@ -221,6 +237,8 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           jobId: _jobId,
           notes: _notesCtrl.text.trim(),
           shipTo: _shipToCtrl.text.trim(),
+          currency: _currency,
+          total: total,
         );
         id = created.id as String;
         _id = id;
@@ -235,6 +253,9 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           jobId: _jobId ?? '',
           notes: _notesCtrl.text.trim(),
           shipTo: _shipToCtrl.text.trim(),
+          currency: _currency,
+          total: total,
+          clearTotal: total == null,
         );
       }
       await pb.replacePurchaseOrderLines(purchaseOrderId: id, lines: _lines);
@@ -293,11 +314,13 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           poNumber: _poNumberCtrl.text.trim(),
           poDate: date,
           statusLabel: statusLabel,
+          currency: _currency,
           supplierLines: _supplierPdfLines(),
           jobLabel: _jobPdfLabel(),
           shipTo: _shipToCtrl.text.trim(),
           notes: _notesCtrl.text.trim(),
           lines: pdfLines,
+          total: _linesTotal(),
         ),
       );
       final name = _poNumberCtrl.text.trim().replaceAll(RegExp(r'[^\w\-]+'), '_');
@@ -382,6 +405,25 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                 ),
               ),
             ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 110,
+              child: DropdownButtonFormField<String>(
+                // ignore: deprecated_member_use
+                value: _currency == 'USD' ? 'USD' : 'CAD',
+                decoration: const InputDecoration(
+                  labelText: 'Currency',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'CAD', child: Text('CAD')),
+                  DropdownMenuItem(value: 'USD', child: Text('USD')),
+                ],
+                onChanged: (v) =>
+                    setState(() => _currency = v == 'USD' ? 'USD' : 'CAD'),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -422,26 +464,16 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: DropdownButtonFormField<String?>(
-                // ignore: deprecated_member_use
-                value: _jobs.any((j) => j.id == _jobId) ? _jobId : null,
+              child: JobSearchField(
+                jobs: _jobs,
+                selectedJobId: _jobId,
+                noneOptionLabel: '— None —',
                 decoration: const InputDecoration(
                   labelText: 'Linked job',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
-                items: [
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('— None —'),
-                  ),
-                  for (final j in _jobs)
-                    DropdownMenuItem<String?>(
-                      value: j.id as String,
-                      child: Text(_jobLabel(j)),
-                    ),
-                ],
-                onChanged: (v) => setState(() => _jobId = v),
+                onJobSelected: (id) => setState(() => _jobId = id),
               ),
             ),
           ],
@@ -498,6 +530,9 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         const SizedBox(height: 8),
         ...List.generate(_lines.length, (i) {
           final line = _lines[i];
+          final unit = (line['unit_price'] as num?)?.toDouble();
+          final qty = (line['quantity'] as num?) ?? 1;
+          final lineTotal = unit == null ? null : qty * unit;
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: IntrinsicHeight(
@@ -522,7 +557,10 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                         alignLabelWithHint: true,
                       ),
                       onChanged: (v) {
-                        _lines[i]['quantity'] = num.tryParse(v.trim()) ?? 1;
+                        setState(() {
+                          _lines[i]['quantity'] =
+                              num.tryParse(v.trim()) ?? 1;
+                        });
                       },
                     ),
                   ),
@@ -534,6 +572,45 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                       onChanged: (v) => _lines[i]['description'] = v,
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 96,
+                    child: TextFormField(
+                      key: ValueKey('po_unit_${line['id'] ?? 'n'}_$i'),
+                      initialValue: unit == null ? '' : unit.toStringAsFixed(2),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      textAlignVertical: TextAlignVertical.center,
+                      expands: true,
+                      maxLines: null,
+                      minLines: null,
+                      decoration: InputDecoration(
+                        labelText: 'Unit ($_currency)',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                        alignLabelWithHint: true,
+                      ),
+                      onChanged: (v) {
+                        setState(() {
+                          final t = v.trim();
+                          if (t.isEmpty) {
+                            _lines[i].remove('unit_price');
+                          } else {
+                            _lines[i]['unit_price'] = double.tryParse(t);
+                          }
+                        });
+                      },
+                    ),
+                  ),
+                  if (lineTotal != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8, top: 12),
+                      child: Text(
+                        _money(lineTotal),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                   IconButton(
                     tooltip: 'Remove line',
                     onPressed: () => setState(() => _lines.removeAt(i)),
@@ -544,6 +621,18 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
             ),
           );
         }),
+        if (_linesTotal() != null) ...[
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              'Total: ${_money(_linesTotal()!)}',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
