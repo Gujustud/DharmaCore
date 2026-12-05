@@ -210,9 +210,15 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
     return _round2(sub + (_gstAmount() ?? 0) + (_pstAmount() ?? 0));
   }
 
+  double? _parseMoneyInput(String raw) {
+    final cleaned = raw.trim().replaceAll(',', '').replaceAll(r'$', '');
+    if (cleaned.isEmpty) return null;
+    return double.tryParse(cleaned);
+  }
+
   double? _depositAmount() {
     if (!_depositChecked) return null;
-    final v = double.tryParse(_depositCtrl.text.trim());
+    final v = _parseMoneyInput(_depositCtrl.text);
     if (v == null || v <= 0) return null;
     return _round2(v);
   }
@@ -791,20 +797,6 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                     const Text('Deposit'),
                   ],
                 ),
-                if (_depositChecked) ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: 180,
-                    child: TextField(
-                      controller: _depositCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: _dec('Deposit amount'),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 8),
                 if (subtotal != null) Text('Subtotal: ${_money(subtotal)}'),
                 if (_gstAmount() != null)
@@ -818,10 +810,44 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                         fontWeight: FontWeight.w600,
                       ),
                 ),
-                if (deposit != null) ...[
-                  Text('Deposit: ${_money(deposit)}'),
+                if (_depositChecked) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Deposit:'),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 140,
+                        height: 40,
+                        child: TextField(
+                          controller: _depositCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontSize: 14),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                            hintText: '0.00',
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(_currency),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
                   Text(
-                    'Balance: ${_money(balance ?? 0)}',
+                    deposit == null
+                        ? 'Balance: —'
+                        : 'Balance: ${_money(balance ?? 0)}',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
