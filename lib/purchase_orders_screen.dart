@@ -141,48 +141,14 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
     }
   }
 
-  Widget _list({required bool usePanel}) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_filtered.isEmpty) {
-      return const Center(child: Text('No purchase orders yet.'));
-    }
-    final dateFmt = DateFormat.yMMMd();
-    return ListView.separated(
-      itemCount: _filtered.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
-      itemBuilder: (context, i) {
-        final o = _filtered[i];
-        final selected = usePanel && _selected?.id == o.id && !_creatingNew;
-        return ListTile(
-          selected: selected,
-          title: Text(
-            o.poNumber.isEmpty ? '(no number)' : o.poNumber,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            [
-              o.supplierName?.isNotEmpty == true ? o.supplierName! : 'No supplier',
-              if (o.jobNumber != null && o.jobNumber!.isNotEmpty)
-                'Job ${o.jobNumber}',
-              dateFmt.format(o.poDate),
-              _statusLabel(o.status),
-            ].join(' · '),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => _openOrder(o, usePanel: usePanel),
-        );
-      },
-    );
-  }
-
-  Widget _toolbar({required bool usePanel}) {
+  Widget _buildToolbar(bool isNarrow, {required bool usePanel}) {
     final search = InventoryListSearchField(
       controller: _searchCtrl,
-      hintText: 'Search PO #, supplier, job…',
+      hintText: '',
       onChanged: (_) => setState(() => _filtered = _applyFilter(_orders)),
       decoration: inventoryListSearchDecoration(
         context,
-        hintText: 'Search PO #, supplier, job…',
+        hintText: '',
       ).copyWith(
         suffixIcon: _searchCtrl.text.isNotEmpty
             ? inventoryListSearchClearButton(
@@ -198,6 +164,18 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
       label: 'New PO',
       onPressed: () => _openNew(usePanel: usePanel),
     );
+
+    if (isNarrow) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          search,
+          const SizedBox(height: 12),
+          add,
+        ],
+      );
+    }
+
     return Row(
       children: [
         Expanded(child: search),
@@ -207,34 +185,252 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final wide =
-        MediaQuery.sizeOf(context).width >= kWorkspaceWideBreakpointPx;
-    final usePanel = wide;
+  Widget _buildOrderList({
+    required bool usePanel,
+    required TextStyle? titleStyle,
+    required TextStyle? muted,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final dateFmt = DateFormat.yMMMd();
+    final compactMaster = usePanel && _panelOpen;
 
-    final listPane = Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: _toolbar(usePanel: usePanel),
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_filtered.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.receipt_long_outlined,
+              size: 48,
+              color: scheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _searchCtrl.text.trim().isNotEmpty
+                  ? 'No purchase orders match your search.'
+                  : 'No purchase orders yet.\nClick "New PO" above to get started.',
+              textAlign: TextAlign.center,
+              style: muted,
+            ),
+          ],
         ),
-        Expanded(child: _list(usePanel: usePanel)),
-      ],
-    );
-
-    Widget? panel;
-    if (usePanel && _panelOpen) {
-      panel = PurchaseOrderDetailScreen(
-        key: ValueKey(_creatingNew ? 'new' : (_selected?.id ?? 'x')),
-        purchaseOrder: _creatingNew ? null : _selected,
-        embedded: true,
-        onClosed: () {
-          _closePanel();
-          _load();
-        },
       );
     }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(8),
+      itemCount: _filtered.length,
+      itemBuilder: (context, index) {
+        final o = _filtered[index];
+        final selected =
+            usePanel && !_creatingNew && _selected?.id == o.id;
+        final poNumber = o.poNumber.isEmpty ? '(no number)' : o.poNumber;
+        final supplier =
+            o.supplierName?.isNotEmpty == true ? o.supplierName! : 'No supplier';
+        final dateText = dateFmt.format(o.poDate);
+        final statusText = _statusLabel(o.status);
+        final jobText = (o.jobNumber != null && o.jobNumber!.isNotEmpty)
+            ? 'Job ${o.jobNumber}'
+            : null;
+
+        final hoverBits = <String>[
+          supplier,
+          dateText,
+          statusText,
+          if (jobText != null) jobText,
+        ];
+        final hoverMessage = hoverBits.join('\n');
+
+        Widget cardBody({required bool isWideCard}) {
+          if (compactMaster) {
+            return Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        poNumber,
+                        style: titleStyle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        supplier,
+                        style: muted,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            );
+          }
+          if (isWideCard) {
+            return Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    poNumber,
+                    style: titleStyle,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    supplier,
+                    style: muted,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Text(dateText, style: muted),
+                const SizedBox(width: 20),
+                Text(statusText, style: muted),
+                if (jobText != null) ...[
+                  const SizedBox(width: 20),
+                  Text(jobText, style: muted),
+                ],
+                const SizedBox(width: 10),
+                Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(poNumber, style: titleStyle),
+                    const SizedBox(height: 4),
+                    Text(supplier, style: muted),
+                    Text(dateText, style: muted),
+                    Text(statusText, style: muted),
+                    if (jobText != null) Text(jobText, style: muted),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          );
+        }
+
+        return Card(
+          color: selected ? scheme.secondaryContainer : null,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWideCard = constraints.maxWidth >= 560;
+              final tile = InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _openOrder(o, usePanel: usePanel),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: cardBody(isWideCard: isWideCard),
+                ),
+              );
+              if (!compactMaster) return tile;
+              return Tooltip(
+                message: hoverMessage,
+                waitDuration: const Duration(milliseconds: 400),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: scheme.outlineVariant),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                textStyle: textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurface,
+                ),
+                child: tile,
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDetailPanel() {
+    if (!_panelOpen) return const SizedBox.shrink();
+    return PurchaseOrderDetailScreen(
+      key: ValueKey(_creatingNew ? 'new' : (_selected?.id ?? 'x')),
+      purchaseOrder: _creatingNew ? null : _selected,
+      embedded: true,
+      onClosed: () {
+        _closePanel();
+        _load();
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final muted =
+        textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
+    final titleStyle =
+        textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600);
+    final width = MediaQuery.sizeOf(context).width;
+    final isNarrow = width < 700;
+    final usePanel = width >= kWorkspaceWideBreakpointPx;
+
+    final listColumn = workspaceContentFrame(
+      Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              border: Border(
+                bottom: BorderSide(color: scheme.outlineVariant),
+              ),
+            ),
+            child: _buildToolbar(
+              isNarrow || (usePanel && _panelOpen),
+              usePanel: usePanel,
+            ),
+          ),
+          Expanded(
+            child: _buildOrderList(
+              usePanel: usePanel,
+              titleStyle: titleStyle,
+              muted: muted,
+            ),
+          ),
+        ],
+      ),
+      maxWidth: usePanel && _panelOpen
+          ? kWorkspacePanelContentMaxWidth
+          : kWorkspaceContentMaxWidth,
+    );
 
     return WorkspaceScaffold(
       scaffoldKey: _scaffoldKey,
@@ -249,15 +445,15 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
           ),
         ],
       ),
-      body: usePanel && panel != null
+      body: usePanel && _panelOpen
           ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(width: 380, child: listPane),
-                const VerticalDivider(width: 1),
-                Expanded(child: panel),
+                Expanded(flex: 3, child: listColumn),
+                Expanded(flex: 7, child: _buildDetailPanel()),
               ],
             )
-          : listPane,
+          : listColumn,
     );
   }
 }

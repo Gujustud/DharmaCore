@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 
 import 'app_date_field.dart';
@@ -111,11 +112,13 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
       }
 
       if (!mounted) return;
-      setState(() {
-        _suppliers = suppliers;
-        _jobs = jobs;
-        _loading = false;
-      });
+      _suppliers = suppliers;
+      _jobs = jobs;
+      if (_shipToCtrl.text.trim().isEmpty) {
+        final addr = _supplierAddress(_supplierId);
+        if (addr.isNotEmpty) _shipToCtrl.text = addr;
+      }
+      setState(() => _loading = false);
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
@@ -132,6 +135,27 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
     final d = job.data as Map<String, dynamic>? ?? {};
     final jn = '${d['job_number'] ?? ''}'.trim();
     return jn.isEmpty ? job.id.toString() : jn;
+  }
+
+  String _supplierAddress(String? supplierId) {
+    if (supplierId == null || supplierId.isEmpty) return '';
+    try {
+      final s = _suppliers.firstWhere((x) => x.id == supplierId);
+      final d = s.data as Map<String, dynamic>? ?? {};
+      return '${d['address'] ?? ''}'.trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  void _onSupplierSelected(String? id) {
+    final addr = _supplierAddress(id);
+    setState(() {
+      _supplierId = id;
+      if (addr.isNotEmpty) {
+        _shipToCtrl.text = addr;
+      }
+    });
   }
 
   List<String> _supplierPdfLines() {
@@ -356,77 +380,102 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           ],
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          // ignore: deprecated_member_use
-          value: _statuses.any((s) => s.$1 == _status) ? _status : 'draft',
-          decoration: const InputDecoration(
-            labelText: 'Status',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-          items: [
-            for (final s in _statuses)
-              DropdownMenuItem(value: s.$1, child: Text(s.$2)),
-          ],
-          onChanged: (v) => setState(() => _status = v ?? 'draft'),
-        ),
-        const SizedBox(height: 12),
-        SupplierSearchField(
-          suppliers: _suppliers,
-          selectedSupplierId: _supplierId,
-          noneOptionLabel: 'Select supplier',
-          decoration: const InputDecoration(
-            labelText: 'Supplier',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-          onSupplierSelected: (id) => setState(() => _supplierId = id),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String?>(
-          // ignore: deprecated_member_use
-          value: _jobs.any((j) => j.id == _jobId) ? _jobId : null,
-          decoration: const InputDecoration(
-            labelText: 'Linked job (optional)',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-          items: [
-            const DropdownMenuItem<String?>(value: null, child: Text('— None —')),
-            for (final j in _jobs)
-              DropdownMenuItem<String?>(
-                value: j.id as String,
-                child: Text(_jobLabel(j)),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 2,
+              child: SupplierSearchField(
+                suppliers: _suppliers,
+                selectedSupplierId: _supplierId,
+                noneOptionLabel: 'Select supplier',
+                decoration: const InputDecoration(
+                  labelText: 'Supplier',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onSupplierSelected: _onSupplierSelected,
               ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                // ignore: deprecated_member_use
+                value:
+                    _statuses.any((s) => s.$1 == _status) ? _status : 'draft',
+                decoration: const InputDecoration(
+                  labelText: 'Status',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  for (final s in _statuses)
+                    DropdownMenuItem(value: s.$1, child: Text(s.$2)),
+                ],
+                onChanged: (v) => setState(() => _status = v ?? 'draft'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DropdownButtonFormField<String?>(
+                // ignore: deprecated_member_use
+                value: _jobs.any((j) => j.id == _jobId) ? _jobId : null,
+                decoration: const InputDecoration(
+                  labelText: 'Linked job',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('— None —'),
+                  ),
+                  for (final j in _jobs)
+                    DropdownMenuItem<String?>(
+                      value: j.id as String,
+                      child: Text(_jobLabel(j)),
+                    ),
+                ],
+                onChanged: (v) => setState(() => _jobId = v),
+              ),
+            ),
           ],
-          onChanged: (v) => setState(() => _jobId = v),
         ),
         const SizedBox(height: 12),
-        TextField(
-          controller: _shipToCtrl,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Ship to (optional)',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _notesCtrl,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Notes',
-            border: OutlineInputBorder(),
-            isDense: true,
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _shipToCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Ship to',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _notesCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Notes',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 16),
         Row(
           children: [
             Text('Lines', style: Theme.of(context).textTheme.titleMedium),
             const Spacer(),
-            TextButton.icon(
+            OutlinedButton.icon(
               onPressed: () {
                 setState(() {
                   _lines.add({
@@ -447,6 +496,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
                   width: 72,
@@ -466,14 +516,9 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: TextFormField(
+                  child: _PoLineDescriptionField(
                     key: ValueKey('po_desc_${line['id'] ?? 'n'}_$i'),
                     initialValue: '${line['description'] ?? ''}',
-                    decoration: const InputDecoration(
-                      labelText: 'Description',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
                     onChanged: (v) => _lines[i]['description'] = v,
                   ),
                 ),
@@ -552,6 +597,87 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         leading: workspaceMenuLeading(context),
       ),
       body: _body(),
+    );
+  }
+}
+
+/// Line description: multiline; Shift+Enter inserts a new line.
+class _PoLineDescriptionField extends StatefulWidget {
+  final String initialValue;
+  final ValueChanged<String> onChanged;
+
+  const _PoLineDescriptionField({
+    super.key,
+    required this.initialValue,
+    required this.onChanged,
+  });
+
+  @override
+  State<_PoLineDescriptionField> createState() =>
+      _PoLineDescriptionFieldState();
+}
+
+class _PoLineDescriptionFieldState extends State<_PoLineDescriptionField> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+    _focusNode = FocusNode(onKeyEvent: _onKeyEvent);
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.enter &&
+        event.logicalKey != LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.ignored;
+    }
+    final shift = HardwareKeyboard.instance.logicalKeysPressed.contains(
+          LogicalKeyboardKey.shiftLeft,
+        ) ||
+        HardwareKeyboard.instance.logicalKeysPressed.contains(
+          LogicalKeyboardKey.shiftRight,
+        );
+    if (!shift) return KeyEventResult.ignored;
+
+    final text = _controller.text;
+    final sel = _controller.selection;
+    final start = sel.isValid ? sel.start : text.length;
+    final end = sel.isValid ? sel.end : text.length;
+    final next = text.replaceRange(start, end, '\n');
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + 1),
+    );
+    widget.onChanged(next);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      focusNode: _focusNode,
+      minLines: 1,
+      maxLines: 6,
+      keyboardType: TextInputType.multiline,
+      textInputAction: TextInputAction.newline,
+      decoration: const InputDecoration(
+        labelText: 'Description',
+        border: OutlineInputBorder(),
+        isDense: true,
+        alignLabelWithHint: true,
+      ),
+      onChanged: widget.onChanged,
     );
   }
 }
