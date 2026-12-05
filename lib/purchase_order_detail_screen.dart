@@ -81,10 +81,33 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       );
 
+  /// Outline only — use with [_labeledField] so the title sits above, not in the border.
+  InputDecoration get _outlineOnly => const InputDecoration(
+        border: OutlineInputBorder(),
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      );
+
   Widget _fixedHeightField(Widget child) => SizedBox(
         height: _fieldHeight,
         child: child,
       );
+
+  Widget _labeledField(String title, Widget field) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
+        const SizedBox(height: 4),
+        field,
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -559,37 +582,46 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         const SizedBox(height: 12),
         // Same 3 columns — Supplier / Order ref / Linked job
         Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: _fixedHeightField(
-                SupplierSearchField(
-                  suppliers: _suppliers,
-                  selectedSupplierId: _supplierId,
-                  noneOptionLabel: 'Select supplier',
-                  decoration: _dec('Supplier'),
-                  onSupplierSelected: _onSupplierSelected,
+              child: _labeledField(
+                'Supplier',
+                _fixedHeightField(
+                  SupplierSearchField(
+                    suppliers: _suppliers,
+                    selectedSupplierId: _supplierId,
+                    noneOptionLabel: 'Select supplier',
+                    decoration: _outlineOnly,
+                    onSupplierSelected: _onSupplierSelected,
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _fixedHeightField(
-                TextField(
-                  controller: _orderRefCtrl,
-                  decoration: _dec('Order reference'),
+              child: _labeledField(
+                'Order reference',
+                _fixedHeightField(
+                  TextField(
+                    controller: _orderRefCtrl,
+                    decoration: _outlineOnly,
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _fixedHeightField(
-                JobSearchField(
-                  jobs: _jobs,
-                  selectedJobId: _jobId,
-                  noneOptionLabel: '— None —',
-                  decoration: _dec('Linked job'),
-                  onJobSelected: (id) => setState(() => _jobId = id),
+              child: _labeledField(
+                'Linked job',
+                _fixedHeightField(
+                  JobSearchField(
+                    jobs: _jobs,
+                    selectedJobId: _jobId,
+                    noneOptionLabel: '— None —',
+                    decoration: _outlineOnly,
+                    onJobSelected: (id) => setState(() => _jobId = id),
+                  ),
                 ),
               ),
             ),
@@ -600,18 +632,24 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: TextField(
-                controller: _shipToCtrl,
-                maxLines: 3,
-                decoration: _dec('Ship to'),
+              child: _labeledField(
+                'Ship to',
+                TextField(
+                  controller: _shipToCtrl,
+                  maxLines: 3,
+                  decoration: _outlineOnly,
+                ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: TextField(
-                controller: _notesCtrl,
-                maxLines: 3,
-                decoration: _dec('Notes'),
+              child: _labeledField(
+                'Notes',
+                TextField(
+                  controller: _notesCtrl,
+                  maxLines: 3,
+                  decoration: _outlineOnly,
+                ),
               ),
             ),
           ],
