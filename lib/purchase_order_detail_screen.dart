@@ -707,14 +707,21 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 130,
-                    child: InputDecorator(
-                      decoration: _dec('Subtotal'),
-                      child: Text(
-                        lineTotal == null
-                            ? '—'
-                            : _money(_round2(lineTotal.toDouble())),
-                        style: const TextStyle(fontSize: 13),
-                        overflow: TextOverflow.ellipsis,
+                    child: TextFormField(
+                      key: ValueKey(
+                        'po_sub_${line['id'] ?? 'n'}_${lineTotal}_$i',
+                      ),
+                      initialValue: lineTotal == null
+                          ? '—'
+                          : _money(_round2(lineTotal.toDouble())),
+                      readOnly: true,
+                      textAlignVertical: TextAlignVertical.center,
+                      expands: true,
+                      maxLines: null,
+                      minLines: null,
+                      style: const TextStyle(fontSize: 13),
+                      decoration: _dec('Subtotal').copyWith(
+                        alignLabelWithHint: true,
                       ),
                     ),
                   ),
