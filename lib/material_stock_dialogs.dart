@@ -1431,20 +1431,9 @@ class _CutPieceDialogState extends State<_CutPieceDialog> {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: _saving ? null : _useEntirePiece,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  child: Text('Use entire piece (${piece.lengthLabel})'),
-                ),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: TextField(
@@ -1474,6 +1463,16 @@ class _CutPieceDialogState extends State<_CutPieceDialog> {
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton(
+                    onPressed: _saving ? null : _useEntirePiece,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      fixedSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                    child: const Text('Use entire'),
                   ),
                 ],
               ),
