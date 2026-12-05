@@ -3056,6 +3056,10 @@ class PocketBaseService {
     String? jobId,
     String? notes,
     String? shipTo,
+    String? orderReference,
+    bool includeGst = false,
+    bool includePst = false,
+    double? deposit,
     String currency = 'CAD',
     double? total,
   }) async {
@@ -3065,6 +3069,8 @@ class PocketBaseService {
         'po_date': poDate.toIso8601String().split('T').first,
         'status': status,
         'currency': currency == 'USD' ? 'USD' : 'CAD',
+        'include_gst': includeGst,
+        'include_pst': includePst,
       };
       if (supplierId != null && supplierId.isNotEmpty) {
         body['supplier'] = supplierId;
@@ -3072,6 +3078,8 @@ class PocketBaseService {
       if (jobId != null && jobId.isNotEmpty) body['job'] = jobId;
       if (notes != null) body['notes'] = notes;
       if (shipTo != null) body['ship_to'] = shipTo;
+      if (orderReference != null) body['order_reference'] = orderReference;
+      if (deposit != null) body['deposit'] = deposit;
       if (total != null) body['total'] = total;
       return await pb.collection('purchase_orders').create(body: body);
     } catch (e) {
@@ -3089,6 +3097,11 @@ class PocketBaseService {
     String? jobId,
     String? notes,
     String? shipTo,
+    String? orderReference,
+    bool? includeGst,
+    bool? includePst,
+    double? deposit,
+    bool clearDeposit = false,
     String? currency,
     double? total,
     bool clearTotal = false,
@@ -3106,6 +3119,14 @@ class PocketBaseService {
       if (jobId != null) body['job'] = jobId.isEmpty ? null : jobId;
       if (notes != null) body['notes'] = notes;
       if (shipTo != null) body['ship_to'] = shipTo;
+      if (orderReference != null) body['order_reference'] = orderReference;
+      if (includeGst != null) body['include_gst'] = includeGst;
+      if (includePst != null) body['include_pst'] = includePst;
+      if (clearDeposit) {
+        body['deposit'] = null;
+      } else if (deposit != null) {
+        body['deposit'] = deposit;
+      }
       if (currency != null) {
         body['currency'] = currency == 'USD' ? 'USD' : 'CAD';
       }

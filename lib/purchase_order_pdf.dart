@@ -17,6 +17,9 @@ class PurchaseOrderPdfLine {
   final num quantity;
   final String description;
   final double? unitPrice;
+
+  double? get lineTotal =>
+      unitPrice == null ? null : quantity * unitPrice!;
 }
 
 class PurchaseOrderPdfData {
@@ -27,10 +30,16 @@ class PurchaseOrderPdfData {
     required this.currency,
     required this.supplierLines,
     required this.jobLabel,
+    required this.orderReference,
     required this.shipTo,
     required this.notes,
     required this.lines,
-    this.total,
+    this.subtotal,
+    this.gstAmount,
+    this.pstAmount,
+    this.grandTotal,
+    this.deposit,
+    this.balance,
   });
 
   final String poNumber;
@@ -39,22 +48,33 @@ class PurchaseOrderPdfData {
   final String currency;
   final List<String> supplierLines;
   final String jobLabel;
+  final String orderReference;
   final String shipTo;
   final String notes;
   final List<PurchaseOrderPdfLine> lines;
-  final double? total;
+  final double? subtotal;
+  final double? gstAmount;
+  final double? pstAmount;
+  final double? grandTotal;
+  final double? deposit;
+  final double? balance;
 }
 
 Future<Uint8List> buildPurchaseOrderPdf(PurchaseOrderPdfData data) async {
   final logoBytes = await rootBundle.load('assets/ss_cadcam_logo.png');
   final logo = pw.MemoryImage(logoBytes.buffer.asUint8List());
-  // Match packing slip date style (no comma) for sleeve docs.
   final dateFmt = DateFormat('MMM d yyyy');
+  final moneyFmt = NumberFormat('#,##0.00');
   final baseData = await rootBundle.load('fonts/NotoSans-Regular.ttf');
   final boldData = await rootBundle.load('fonts/NotoSans-Bold.ttf');
   final base = pw.Font.ttf(baseData);
   final bold = pw.Font.ttf(boldData);
   final theme = pw.ThemeData.withFont(base: base, bold: bold);
+
+  String money(double? v) {
+    if (v == null) return '';
+    return moneyFmt.format(v);
+  }
 
   final doc = pw.Document(
     title: data.poNumber,
@@ -68,12 +88,9 @@ Future<Uint8List> buildPurchaseOrderPdf(PurchaseOrderPdfData data) async {
         pageFormat: PdfPageFormat.letter,
         margin: const pw.EdgeInsets.all(0.5 * PdfPageFormat.inch),
         theme: theme,
-        // Same trifold ticks as packing slips (letter → clear sleeve).
         buildBackground: (context) => _trifoldMarks(),
       ),
       build: (context) {
-        // Keep header + meta in the top trifold panel so the items table
-        // starts below the first fold (hidden when folded into a sleeve).
         final topPanelH =
             PdfPageFormat.letter.height / 3 - 0.5 * PdfPageFormat.inch;
         return [
@@ -93,7 +110,11 @@ Future<Uint8List> buildPurchaseOrderPdf(PurchaseOrderPdfData data) async {
             _shipToBlock(data.shipTo.trim()),
             pw.SizedBox(height: 10),
           ],
-          _itemsTable(data),
+          _itemsTable(data, money),
+          if (data.subtotal != null) ...[
+            pw.SizedBox(height: 10),
+            _totalsBlock(data, money),
+          ],
           if (data.notes.trim().isNotEmpty) ...[
             pw.SizedBox(height: 14),
             pw.Text(
@@ -124,7 +145,6 @@ Future<Uint8List> buildPurchaseOrderPdf(PurchaseOrderPdfData data) async {
   return doc.save();
 }
 
-/// Hairline fold ticks on the left edge (letter → three equal panels).
 pw.Widget _trifoldMarks() {
   const markLen = 10.0;
   const markThickness = 0.45;
@@ -191,7 +211,6 @@ pw.Widget _header(pw.MemoryImage logo, PurchaseOrderPdfData data) {
           children: [
             pw.Image(logo, width: 220, height: 55, fit: pw.BoxFit.contain),
             pw.SizedBox(height: 8),
-            // Logo artwork already includes the company name.
             ...PackingSlipCompany.addressLines.map(
               (l) => pw.Text(
                 l,
@@ -243,9 +262,9 @@ pw.Widget _metaRow(PurchaseOrderPdfData data, DateFormat dateFmt) {
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         metaCell('DATE', dateFmt.format(data.poDate)),
-        metaCell('PO #', data.poNumber),
+        metaCell('PURCHASE ORDER', data.poNumber),
+        metaCell('ORDER', data.orderReference),
         metaCell('JOB', data.jobLabel),
-        metaCell('CURRENCY', data.currency),
       ],
     ),
   );
@@ -263,61 +282,105 @@ pw.Widget _shipToBlock(String shipTo) {
       ...shipTo.split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).map(
             (line) => pw.Padding(
               padding: const pw.EdgeInsets.only(bottom: 1),
-              child: pw.Text(line.trim(), style: const pw.TextStyle(fontSize: 10)),
+              child:
+                  pw.Text(line.trim(), style: const pw.TextStyle(fontSize: 10)),
             ),
           ),
     ],
   );
 }
 
-pw.Widget _itemsTable(PurchaseOrderPdfData data) {
-  final unitHeader = 'UNIT (${data.currency})';
-  return pw.Column(
-    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-    children: [
-      pw.TableHelper.fromTextArray(
-        headers: ['QTY', 'DESCRIPTION', unitHeader],
-        data: [
-          for (final line in data.lines)
-            [
-              '${line.quantity}',
-              line.description,
-              line.unitPrice == null
-                  ? ''
-                  : line.unitPrice!.toStringAsFixed(2),
-            ],
+pw.Widget _itemsTable(
+  PurchaseOrderPdfData data,
+  String Function(double?) money,
+) {
+  return pw.TableHelper.fromTextArray(
+    headers: const ['ITEM', 'QTY', 'DESCRIPTION', 'TOTAL'],
+    data: [
+      for (var i = 0; i < data.lines.length; i++)
+        [
+          '${i + 1}',
+          '${data.lines[i].quantity}',
+          data.lines[i].description,
+          money(data.lines[i].lineTotal),
         ],
-        headerStyle: pw.TextStyle(
-          fontWeight: pw.FontWeight.bold,
-          fontSize: 9,
-          color: PdfColors.black,
-        ),
-        headerDecoration: const pw.BoxDecoration(color: PdfColors.white),
-        cellStyle: const pw.TextStyle(fontSize: 9),
-        cellAlignments: {
-          0: pw.Alignment.center,
-          1: pw.Alignment.centerLeft,
-          2: pw.Alignment.centerRight,
-        },
-        columnWidths: {
-          0: const pw.FixedColumnWidth(40),
-          1: const pw.FlexColumnWidth(4),
-          2: const pw.FixedColumnWidth(70),
-        },
-        border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.4),
-        headerHeight: 22,
-        cellPadding:
-            const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-      ),
-      if (data.total != null) ...[
-        pw.SizedBox(height: 8),
-        pw.Align(
-          alignment: pw.Alignment.centerRight,
-          child: pw.Text(
-            'Total: \$${data.total!.toStringAsFixed(2)} ${data.currency}',
-            style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+    ],
+    headerStyle: pw.TextStyle(
+      fontWeight: pw.FontWeight.bold,
+      fontSize: 9,
+      color: PdfColors.black,
+    ),
+    headerDecoration: const pw.BoxDecoration(color: PdfColors.white),
+    cellStyle: const pw.TextStyle(fontSize: 9),
+    cellAlignments: {
+      0: pw.Alignment.center,
+      1: pw.Alignment.center,
+      2: pw.Alignment.centerLeft,
+      3: pw.Alignment.centerRight,
+    },
+    columnWidths: {
+      0: const pw.FixedColumnWidth(40),
+      1: const pw.FixedColumnWidth(40),
+      2: const pw.FlexColumnWidth(4),
+      3: const pw.FixedColumnWidth(80),
+    },
+    border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.4),
+    headerHeight: 22,
+    cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+  );
+}
+
+pw.Widget _totalsBlock(
+  PurchaseOrderPdfData data,
+  String Function(double?) money,
+) {
+  pw.Widget row(String label, String value, {bool bold = false}) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 3),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.end,
+        children: [
+          pw.SizedBox(
+            width: 90,
+            child: pw.Text(
+              label,
+              style: pw.TextStyle(
+                fontSize: 10,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+              textAlign: pw.TextAlign.right,
+            ),
           ),
-        ),
+          pw.SizedBox(width: 12),
+          pw.SizedBox(
+            width: 90,
+            child: pw.Text(
+              value,
+              style: pw.TextStyle(
+                fontSize: 10,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+              textAlign: pw.TextAlign.right,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  final cur = data.currency;
+  return pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.end,
+    children: [
+      row('SUBTOTAL', '${money(data.subtotal)} $cur'),
+      if (data.gstAmount != null)
+        row('GST', '${money(data.gstAmount)} $cur'),
+      if (data.pstAmount != null)
+        row('PST', '${money(data.pstAmount)} $cur'),
+      row('TOTAL', '${money(data.grandTotal)} $cur', bold: true),
+      if (data.deposit != null) ...[
+        row('DEPOSIT', '${money(data.deposit)} $cur'),
+        row('BALANCE', '${money(data.balance)} $cur', bold: true),
       ],
     ],
   );

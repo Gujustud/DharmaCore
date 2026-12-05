@@ -1140,6 +1140,10 @@ class PurchaseOrder {
   final String? jobNumber;
   final String? notes;
   final String? shipTo;
+  final String? orderReference;
+  final bool includeGst;
+  final bool includePst;
+  final double? deposit;
   final double? total;
   /// Invoice currency: `CAD` (default) or `USD`. No FX conversion.
   final String currency;
@@ -1155,6 +1159,10 @@ class PurchaseOrder {
     this.jobNumber,
     this.notes,
     this.shipTo,
+    this.orderReference,
+    this.includeGst = false,
+    this.includePst = false,
+    this.deposit,
     this.total,
     this.currency = 'CAD',
   });
@@ -1196,6 +1204,10 @@ class PurchaseOrder {
       jobNumber: jobNumber,
       notes: data['notes']?.toString(),
       shipTo: data['ship_to']?.toString(),
+      orderReference: data['order_reference']?.toString(),
+      includeGst: data['include_gst'] == true,
+      includePst: data['include_pst'] == true,
+      deposit: (data['deposit'] as num?)?.toDouble(),
       total: (data['total'] as num?)?.toDouble(),
       currency: rawCurrency == 'USD' ? 'USD' : 'CAD',
     );

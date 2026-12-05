@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 
 import 'app_date_field.dart';
@@ -39,6 +40,8 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
   final _dateCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
   final _shipToCtrl = TextEditingController();
+  final _orderRefCtrl = TextEditingController();
+  final _depositCtrl = TextEditingController();
 
   List<dynamic> _suppliers = [];
   List<dynamic> _jobs = [];
@@ -47,9 +50,16 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
   String? _jobId;
   String _status = 'draft';
   String _currency = 'CAD';
+  bool _gstChecked = false;
+  bool _pstChecked = false;
+  bool _depositChecked = false;
   bool _loading = true;
   bool _saving = false;
   String? _id;
+
+  static const double _gstRate = 0.05;
+  static const double _pstRate = 0.07;
+  static final _moneyFmt = NumberFormat('#,##0.00');
 
   static const _statuses = [
     ('draft', 'Draft'),
@@ -88,6 +98,8 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
     _dateCtrl.dispose();
     _notesCtrl.dispose();
     _shipToCtrl.dispose();
+    _orderRefCtrl.dispose();
+    _depositCtrl.dispose();
     super.dispose();
   }
 
@@ -112,6 +124,13 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
         _jobId = po.jobId;
         _status = po.status;
         _currency = po.currency == 'USD' ? 'USD' : 'CAD';
+        _orderRefCtrl.text = po.orderReference ?? '';
+        _gstChecked = po.includeGst;
+        _pstChecked = po.includePst;
+        if (po.deposit != null && po.deposit! > 0) {
+          _depositChecked = true;
+          _depositCtrl.text = po.deposit!.toStringAsFixed(2);
+        }
         final lineRecords = await pb.getPurchaseOrderLines(po.id);
         _lines = [
           for (final r in lineRecords)
@@ -152,9 +171,11 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
   }
 
   String _money(double amount) =>
-      '\$${amount.toStringAsFixed(2)} $_currency';
+      '\$${_moneyFmt.format(amount)} $_currency';
 
-  double? _linesTotal() {
+  double _round2(double v) => (v * 100).roundToDouble() / 100;
+
+  double? _linesSubtotal() {
     var sum = 0.0;
     var any = false;
     for (final line in _lines) {
@@ -166,7 +187,39 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
       sum += qty * unit;
       any = true;
     }
-    return any ? sum : null;
+    return any ? _round2(sum) : null;
+  }
+
+  double? _gstAmount() {
+    final sub = _linesSubtotal();
+    if (!_gstChecked || sub == null) return null;
+    return _round2(sub * _gstRate);
+  }
+
+  double? _pstAmount() {
+    final sub = _linesSubtotal();
+    if (!_pstChecked || sub == null) return null;
+    return _round2(sub * _pstRate);
+  }
+
+  double? _grandTotal() {
+    final sub = _linesSubtotal();
+    if (sub == null) return null;
+    return _round2(sub + (_gstAmount() ?? 0) + (_pstAmount() ?? 0));
+  }
+
+  double? _depositAmount() {
+    if (!_depositChecked) return null;
+    final v = double.tryParse(_depositCtrl.text.trim());
+    if (v == null || v <= 0) return null;
+    return _round2(v);
+  }
+
+  double? _balanceAmount() {
+    final grand = _grandTotal();
+    final dep = _depositAmount();
+    if (grand == null || dep == null) return null;
+    return _round2(grand - dep);
   }
 
   String _supplierAddress(String? supplierId) {
@@ -243,7 +296,8 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
     setState(() => _saving = true);
     try {
       final pb = PocketBaseService();
-      final total = _linesTotal();
+      final total = _grandTotal();
+      final deposit = _depositAmount();
       String id;
       if (_isNew) {
         final created = await pb.createPurchaseOrder(
@@ -254,6 +308,10 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           jobId: _jobId,
           notes: _notesCtrl.text.trim(),
           shipTo: _shipToCtrl.text.trim(),
+          orderReference: _orderRefCtrl.text.trim(),
+          includeGst: _gstChecked,
+          includePst: _pstChecked,
+          deposit: deposit,
           currency: _currency,
           total: total,
         );
@@ -270,6 +328,11 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           jobId: _jobId ?? '',
           notes: _notesCtrl.text.trim(),
           shipTo: _shipToCtrl.text.trim(),
+          orderReference: _orderRefCtrl.text.trim(),
+          includeGst: _gstChecked,
+          includePst: _pstChecked,
+          deposit: deposit,
+          clearDeposit: deposit == null,
           currency: _currency,
           total: total,
           clearTotal: total == null,
@@ -334,10 +397,16 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           currency: _currency,
           supplierLines: _supplierPdfLines(),
           jobLabel: _jobPdfLabel(),
+          orderReference: _orderRefCtrl.text.trim(),
           shipTo: _shipToCtrl.text.trim(),
           notes: _notesCtrl.text.trim(),
           lines: pdfLines,
-          total: _linesTotal(),
+          subtotal: _linesSubtotal(),
+          gstAmount: _gstAmount(),
+          pstAmount: _pstAmount(),
+          grandTotal: _grandTotal(),
+          deposit: _depositAmount(),
+          balance: _balanceAmount(),
         ),
       );
       final name = _poNumberCtrl.text.trim().replaceAll(RegExp(r'[^\w\-]+'), '_');
@@ -429,11 +498,14 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
 
   Widget _body() {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    final total = _linesTotal();
+    final subtotal = _linesSubtotal();
+    final grand = _grandTotal();
+    final deposit = _depositAmount();
+    final balance = _balanceAmount();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Same 3-column rhythm so fields stack cleanly.
+        // 3 equal columns — PO # / Date / Status
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -477,11 +549,11 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           ],
         ),
         const SizedBox(height: 12),
+        // Same 3 columns — Supplier / Order ref / Linked job
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              flex: 2,
               child: _fixedHeightField(
                 SupplierSearchField(
                   suppliers: _suppliers,
@@ -489,6 +561,15 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                   noneOptionLabel: 'Select supplier',
                   decoration: _dec('Supplier'),
                   onSupplierSelected: _onSupplierSelected,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _fixedHeightField(
+                TextField(
+                  controller: _orderRefCtrl,
+                  decoration: _dec('Order reference'),
                 ),
               ),
             ),
@@ -596,7 +677,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
-                    width: 140,
+                    width: 160,
                     child: TextFormField(
                       key: ValueKey('po_unit_${line['id'] ?? 'n'}_$i'),
                       initialValue:
@@ -625,12 +706,15 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
-                    width: 110,
+                    width: 130,
                     child: InputDecorator(
                       decoration: _dec('Subtotal'),
                       child: Text(
-                        lineTotal == null ? '—' : _money(lineTotal),
-                        style: const TextStyle(fontSize: 14),
+                        lineTotal == null
+                            ? '—'
+                            : _money(_round2(lineTotal.toDouble())),
+                        style: const TextStyle(fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ),
@@ -645,7 +729,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
           );
         }),
         const SizedBox(height: 16),
-        // Match Purchases: USD toggle + total on the right.
+        // Match Purchases: GST / PST / USD (+ rare Deposit) on the right.
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -657,24 +741,76 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Checkbox(
+                      value: _gstChecked,
+                      onChanged: (v) =>
+                          setState(() => _gstChecked = v == true),
+                    ),
+                    const Text('GST'),
+                    const SizedBox(width: 12),
+                    Checkbox(
+                      value: _pstChecked,
+                      onChanged: (v) =>
+                          setState(() => _pstChecked = v == true),
+                    ),
+                    const Text('PST'),
+                    const SizedBox(width: 12),
+                    Checkbox(
                       value: _currency == 'USD',
                       onChanged: (v) => setState(
                         () => _currency = v == true ? 'USD' : 'CAD',
                       ),
                     ),
                     const Text('USD'),
+                    const SizedBox(width: 12),
+                    Checkbox(
+                      value: _depositChecked,
+                      onChanged: (v) => setState(() {
+                        _depositChecked = v == true;
+                        if (!_depositChecked) _depositCtrl.clear();
+                      }),
+                    ),
+                    const Text('Deposit'),
                   ],
                 ),
+                if (_depositChecked) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: 180,
+                    child: TextField(
+                      controller: _depositCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: _dec('Deposit amount'),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                if (subtotal != null) Text('Subtotal: ${_money(subtotal)}'),
+                if (_gstAmount() != null)
+                  Text('GST: ${_money(_gstAmount()!)}'),
+                if (_pstAmount() != null)
+                  Text('PST: ${_money(_pstAmount()!)}'),
                 const SizedBox(height: 4),
                 Text(
-                  total == null ? 'Total: —' : 'Total: ${_money(total)}',
+                  grand == null ? 'Total: —' : 'Total: ${_money(grand)}',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                 ),
+                if (deposit != null) ...[
+                  Text('Deposit: ${_money(deposit)}'),
+                  Text(
+                    'Balance: ${_money(balance ?? 0)}',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ],
               ],
             ),
-            const SizedBox(width: 60),
+            const SizedBox(width: 8),
           ],
         ),
         const SizedBox(height: 16),
