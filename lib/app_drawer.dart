@@ -5,6 +5,7 @@ import 'location_management_screen.dart';
 import 'brands_screen.dart';
 import 'suppliers_screen.dart';
 import 'purchases_screen.dart';
+import 'purchase_orders_screen.dart';
 import 'material_history_screen.dart';
 import 'buy_list_screen.dart';
 import 'settings_screen.dart';
@@ -148,6 +149,7 @@ class AppDrawer extends StatelessWidget {
     final showWiki = auth.canSeeSection(AppSection.wiki);
     final showMaintenance = auth.canSeeSection(AppSection.maintenance);
     final showPurchases = auth.canSeeSection(AppSection.purchases);
+    final showPurchaseOrders = auth.canSeeSection(AppSection.purchaseOrders);
     final showMaterials = auth.canSeeSection(AppSection.materials);
     final showBuyList = auth.canSeeSection(AppSection.buyList);
     final showCustomers = auth.canSeeSection(AppSection.customers);
@@ -253,6 +255,7 @@ class AppDrawer extends StatelessWidget {
               showWiki ||
               showMaintenance ||
               showPurchases ||
+              showPurchaseOrders ||
               showMaterials ||
               showBuyList)
             const DrawerSectionLabel('Shop ERP'),
@@ -322,6 +325,20 @@ class AppDrawer extends StatelessWidget {
                   context,
                   MaterialPageRoute(
                     builder: (context) => const PurchasesScreen(),
+                  ),
+                );
+              },
+            ),
+          if (showPurchaseOrders)
+            DrawerNavTile(
+              icon: Icons.receipt_long_outlined,
+              title: 'Purchase Orders',
+              onTap: () {
+                maybeCloseDrawer(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const PurchaseOrdersScreen(),
                   ),
                 );
               },

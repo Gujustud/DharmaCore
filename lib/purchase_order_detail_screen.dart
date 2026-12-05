@@ -1,0 +1,557 @@
+import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
+
+import 'app_date_field.dart';
+import 'drawer_behavior.dart';
+import 'models.dart';
+import 'pocketbase_service.dart';
+import 'purchase_order_pdf.dart';
+import 'supplier_search_field.dart';
+import 'workspace_layout.dart';
+import 'workspace_scaffold.dart';
+
+class PurchaseOrderDetailScreen extends StatefulWidget {
+  final PurchaseOrder? purchaseOrder;
+  final VoidCallback? onClosed;
+  final bool embedded;
+
+  const PurchaseOrderDetailScreen({
+    super.key,
+    this.purchaseOrder,
+    this.onClosed,
+    this.embedded = false,
+  });
+
+  @override
+  State<PurchaseOrderDetailScreen> createState() =>
+      _PurchaseOrderDetailScreenState();
+}
+
+class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
+    with AutoOpenDrawerMixin {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  @override
+  GlobalKey<ScaffoldState> get scaffoldKey => _scaffoldKey;
+
+  final _poNumberCtrl = TextEditingController();
+  final _dateCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
+  final _shipToCtrl = TextEditingController();
+
+  List<dynamic> _suppliers = [];
+  List<dynamic> _jobs = [];
+  List<Map<String, dynamic>> _lines = [];
+  String? _supplierId;
+  String? _jobId;
+  String _status = 'draft';
+  bool _loading = true;
+  bool _saving = false;
+  String? _id;
+
+  static const _statuses = [
+    ('draft', 'Draft'),
+    ('sent', 'Sent'),
+    ('closed', 'Closed'),
+  ];
+
+  bool get _isNew => _id == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _poNumberCtrl.dispose();
+    _dateCtrl.dispose();
+    _notesCtrl.dispose();
+    _shipToCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final pb = PocketBaseService();
+      final suppliers = await pb.getSuppliers();
+      List<dynamic> jobs = [];
+      try {
+        jobs = await pb.getJobs();
+      } catch (_) {}
+
+      if (widget.purchaseOrder != null) {
+        final po = widget.purchaseOrder!;
+        _id = po.id;
+        _poNumberCtrl.text = po.poNumber;
+        _dateCtrl.text = formatAppDate(po.poDate);
+        _notesCtrl.text = po.notes ?? '';
+        _shipToCtrl.text = po.shipTo ?? '';
+        _supplierId = po.supplierId;
+        _jobId = po.jobId;
+        _status = po.status;
+        final lineRecords = await pb.getPurchaseOrderLines(po.id);
+        _lines = [
+          for (final r in lineRecords)
+            {
+              'id': r.id,
+              ...Map<String, dynamic>.from(
+                r.data as Map<String, dynamic>? ?? {},
+              ),
+            },
+        ];
+      } else {
+        final n = await pb.allocatePurchaseOrderNumber();
+        _poNumberCtrl.text = n;
+        _dateCtrl.text = formatAppDate(DateTime.now());
+        _lines = [
+          {'description': '', 'quantity': 1, 'sort_order': 0},
+        ];
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _suppliers = suppliers;
+        _jobs = jobs;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error loading PO: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  String _jobLabel(dynamic job) {
+    final d = job.data as Map<String, dynamic>? ?? {};
+    final jn = '${d['job_number'] ?? ''}'.trim();
+    return jn.isEmpty ? job.id.toString() : jn;
+  }
+
+  List<String> _supplierPdfLines() {
+    if (_supplierId == null || _supplierId!.isEmpty) return const [];
+    try {
+      final s = _suppliers.firstWhere((x) => x.id == _supplierId);
+      final d = s.data as Map<String, dynamic>? ?? {};
+      final lines = <String>[];
+      final name = '${d['company_name'] ?? d['name'] ?? ''}'.trim();
+      if (name.isNotEmpty) lines.add(name);
+      final addr = '${d['address'] ?? ''}'.trim();
+      if (addr.isNotEmpty) {
+        lines.addAll(
+          addr.split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty),
+        );
+      }
+      final phone = '${d['phone'] ?? ''}'.trim();
+      if (phone.isNotEmpty) lines.add(phone);
+      final email = '${d['email'] ?? ''}'.trim();
+      if (email.isNotEmpty) lines.add(email);
+      return lines;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  String _jobPdfLabel() {
+    if (_jobId == null || _jobId!.isEmpty) return '';
+    try {
+      final j = _jobs.firstWhere((x) => x.id == _jobId);
+      return _jobLabel(j);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<bool> _save({bool popOnSuccess = false}) async {
+    final poNumber = _poNumberCtrl.text.trim();
+    if (poNumber.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('PO number is required')),
+      );
+      return false;
+    }
+    final date = parseAppDate(_dateCtrl.text);
+    if (date == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid PO date')),
+      );
+      return false;
+    }
+
+    setState(() => _saving = true);
+    try {
+      final pb = PocketBaseService();
+      String id;
+      if (_isNew) {
+        final created = await pb.createPurchaseOrder(
+          poNumber: poNumber,
+          poDate: date,
+          status: _status,
+          supplierId: _supplierId,
+          jobId: _jobId,
+          notes: _notesCtrl.text.trim(),
+          shipTo: _shipToCtrl.text.trim(),
+        );
+        id = created.id as String;
+        _id = id;
+      } else {
+        id = _id!;
+        await pb.updatePurchaseOrder(
+          id,
+          poNumber: poNumber,
+          poDate: date,
+          status: _status,
+          supplierId: _supplierId ?? '',
+          jobId: _jobId ?? '',
+          notes: _notesCtrl.text.trim(),
+          shipTo: _shipToCtrl.text.trim(),
+        );
+      }
+      await pb.replacePurchaseOrderLines(purchaseOrderId: id, lines: _lines);
+      if (!mounted) return true;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_isNew ? 'Purchase order created' : 'Purchase order saved'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      if (popOnSuccess) {
+        if (widget.embedded) {
+          widget.onClosed?.call();
+        } else {
+          Navigator.pop(context, true);
+        }
+      }
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Save failed: $e'), backgroundColor: Colors.red),
+      );
+      return false;
+    }
+  }
+
+  Future<void> _exportPdf({required bool print}) async {
+    final ok = await _save();
+    if (!ok || !mounted) return;
+    final date = parseAppDate(_dateCtrl.text) ?? DateTime.now();
+    final pdfLines = <PurchaseOrderPdfLine>[
+      for (final line in _lines)
+        if ('${line['description'] ?? ''}'.trim().isNotEmpty)
+          PurchaseOrderPdfLine(
+            quantity: (line['quantity'] as num?) ?? 1,
+            description: '${line['description']}'.trim(),
+            unitPrice: (line['unit_price'] as num?)?.toDouble(),
+          ),
+    ];
+    if (pdfLines.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add at least one line before PDF')),
+      );
+      return;
+    }
+    try {
+      final bytes = await buildPurchaseOrderPdf(
+        PurchaseOrderPdfData(
+          poNumber: _poNumberCtrl.text.trim(),
+          poDate: date,
+          supplierLines: _supplierPdfLines(),
+          jobLabel: _jobPdfLabel(),
+          shipTo: _shipToCtrl.text.trim(),
+          notes: _notesCtrl.text.trim(),
+          lines: pdfLines,
+        ),
+      );
+      final name = _poNumberCtrl.text.trim().replaceAll(RegExp(r'[^\w\-]+'), '_');
+      if (print) {
+        await Printing.layoutPdf(name: name, onLayout: (_) async => bytes);
+      } else {
+        await Printing.sharePdf(bytes: bytes, filename: '$name.pdf');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('PDF failed: $e'), backgroundColor: Colors.red),
+      );
+    }
+  }
+
+  Future<void> _delete() async {
+    if (_id == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete purchase order?'),
+        content: const Text('This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await PocketBaseService().deletePurchaseOrder(_id!);
+      if (!mounted) return;
+      if (widget.embedded) {
+        widget.onClosed?.call();
+      } else {
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Delete failed: $e'), backgroundColor: Colors.red),
+      );
+    }
+  }
+
+  Widget _body() {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _poNumberCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'PO number',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: AppDateField(
+                controller: _dateCtrl,
+                isDense: true,
+                firstDate: DateTime(2020),
+                lastDate: DateTime(2100),
+                decoration: const InputDecoration(
+                  labelText: 'Date',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          // ignore: deprecated_member_use
+          value: _statuses.any((s) => s.$1 == _status) ? _status : 'draft',
+          decoration: const InputDecoration(
+            labelText: 'Status',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          items: [
+            for (final s in _statuses)
+              DropdownMenuItem(value: s.$1, child: Text(s.$2)),
+          ],
+          onChanged: (v) => setState(() => _status = v ?? 'draft'),
+        ),
+        const SizedBox(height: 12),
+        SupplierSearchField(
+          suppliers: _suppliers,
+          selectedSupplierId: _supplierId,
+          noneOptionLabel: 'Select supplier',
+          decoration: const InputDecoration(
+            labelText: 'Supplier',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          onSupplierSelected: (id) => setState(() => _supplierId = id),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String?>(
+          // ignore: deprecated_member_use
+          value: _jobs.any((j) => j.id == _jobId) ? _jobId : null,
+          decoration: const InputDecoration(
+            labelText: 'Linked job (optional)',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          items: [
+            const DropdownMenuItem<String?>(value: null, child: Text('— None —')),
+            for (final j in _jobs)
+              DropdownMenuItem<String?>(
+                value: j.id as String,
+                child: Text(_jobLabel(j)),
+              ),
+          ],
+          onChanged: (v) => setState(() => _jobId = v),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _shipToCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Ship to (optional)',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _notesCtrl,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Notes',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Text('Lines', style: Theme.of(context).textTheme.titleMedium),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  _lines.add({
+                    'description': '',
+                    'quantity': 1,
+                    'sort_order': _lines.length,
+                  });
+                });
+              },
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add line'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ...List.generate(_lines.length, (i) {
+          final line = _lines[i];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 72,
+                  child: TextFormField(
+                    key: ValueKey('po_qty_${line['id'] ?? 'n'}_$i'),
+                    initialValue: '${line['quantity'] ?? 1}',
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Qty',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (v) {
+                      _lines[i]['quantity'] = num.tryParse(v.trim()) ?? 1;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextFormField(
+                    key: ValueKey('po_desc_${line['id'] ?? 'n'}_$i'),
+                    initialValue: '${line['description'] ?? ''}',
+                    decoration: const InputDecoration(
+                      labelText: 'Description',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (v) => _lines[i]['description'] = v,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Remove line',
+                  onPressed: () => setState(() => _lines.removeAt(i)),
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            ),
+          );
+        }),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: _saving ? null : () => _save(popOnSuccess: false),
+              icon: _saving
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save),
+              label: Text(_saving ? 'Saving…' : 'Save'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _saving ? null : () => _exportPdf(print: true),
+              icon: const Icon(Icons.print),
+              label: const Text('Print PDF'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _saving ? null : () => _exportPdf(print: false),
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Export PDF'),
+            ),
+            if (!_isNew)
+              TextButton(
+                onPressed: _saving ? null : _delete,
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                child: const Text('Delete'),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return Column(
+        children: [
+          Material(
+            elevation: 1,
+            child: ListTile(
+              title: Text(_isNew ? 'New purchase order' : _poNumberCtrl.text),
+              trailing: IconButton(
+                tooltip: 'Close',
+                onPressed: widget.onClosed,
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          ),
+          Expanded(child: _body()),
+        ],
+      );
+    }
+
+    return WorkspaceScaffold(
+      scaffoldKey: _scaffoldKey,
+      appBar: AppBar(
+        title: Text(_isNew ? 'New purchase order' : _poNumberCtrl.text),
+        leading: workspaceMenuLeading(context),
+      ),
+      body: _body(),
+    );
+  }
+}

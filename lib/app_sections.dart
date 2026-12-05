@@ -6,6 +6,7 @@ enum AppSection {
   wiki,
   maintenance,
   purchases,
+  purchaseOrders,
   materials,
   buyList,
   customers,
@@ -31,6 +32,8 @@ extension AppSectionMeta on AppSection {
         return 'show_maintenance';
       case AppSection.purchases:
         return 'show_purchases';
+      case AppSection.purchaseOrders:
+        return 'show_purchase_orders';
       case AppSection.materials:
         return 'show_materials';
       case AppSection.buyList:
@@ -62,6 +65,8 @@ extension AppSectionMeta on AppSection {
         return 'Maintenance';
       case AppSection.purchases:
         return 'Purchases';
+      case AppSection.purchaseOrders:
+        return 'Purchase Orders';
       case AppSection.materials:
         return 'Material';
       case AppSection.buyList:

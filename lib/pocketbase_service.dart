@@ -1524,6 +1524,7 @@ class PocketBaseService {
           'show_all_inventory_in_menu': true,
           'keep_drawer_open': false,
           'next_packing_slip_number': 3000,
+          'next_purchase_order_number': 1001,
         });
         return defaultSettings;
       }
@@ -2995,6 +2996,179 @@ class PocketBaseService {
     } catch (e) {
       print('Error deleting purchase: $e');
       rethrow;
+    }
+  }
+
+  // ============================================================================
+  // OUTBOUND PURCHASE ORDERS (vendor PDFs)
+  // ============================================================================
+
+  Future<String> allocatePurchaseOrderNumber() async {
+    final settings = await getAppSettings();
+    final settingsId = settings.id as String;
+    var next =
+        (settings.data['next_purchase_order_number'] as num?)?.toInt() ?? 1001;
+    if (next < 1001) next = 1001;
+    final assigned = 'PO$next';
+    await pb.collection('app_settings').update(settingsId, body: {
+      'next_purchase_order_number': next + 1,
+    });
+    return assigned;
+  }
+
+  Future<List<dynamic>> getPurchaseOrders() async {
+    try {
+      return await pb.collection('purchase_orders').getFullList(
+        sort: '-po_date,-created',
+        expand: 'supplier,job',
+      );
+    } catch (e) {
+      print('Error getting purchase orders: $e');
+      rethrow;
+    }
+  }
+
+  Future<dynamic> getPurchaseOrder(String id) async {
+    try {
+      return await pb.collection('purchase_orders').getOne(
+        id,
+        expand: 'supplier,job',
+      );
+    } catch (e) {
+      print('Error getting purchase order: $e');
+      rethrow;
+    }
+  }
+
+  Future<dynamic> createPurchaseOrder({
+    required String poNumber,
+    required DateTime poDate,
+    required String status,
+    String? supplierId,
+    String? jobId,
+    String? notes,
+    String? shipTo,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        'po_number': poNumber,
+        'po_date': poDate.toIso8601String().split('T').first,
+        'status': status,
+      };
+      if (supplierId != null && supplierId.isNotEmpty) {
+        body['supplier'] = supplierId;
+      }
+      if (jobId != null && jobId.isNotEmpty) body['job'] = jobId;
+      if (notes != null) body['notes'] = notes;
+      if (shipTo != null) body['ship_to'] = shipTo;
+      return await pb.collection('purchase_orders').create(body: body);
+    } catch (e) {
+      print('Error creating purchase order: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> updatePurchaseOrder(
+    String id, {
+    String? poNumber,
+    DateTime? poDate,
+    String? status,
+    String? supplierId,
+    String? jobId,
+    String? notes,
+    String? shipTo,
+  }) async {
+    try {
+      final body = <String, dynamic>{};
+      if (poNumber != null) body['po_number'] = poNumber;
+      if (poDate != null) {
+        body['po_date'] = poDate.toIso8601String().split('T').first;
+      }
+      if (status != null) body['status'] = status;
+      if (supplierId != null) {
+        body['supplier'] = supplierId.isEmpty ? null : supplierId;
+      }
+      if (jobId != null) body['job'] = jobId.isEmpty ? null : jobId;
+      if (notes != null) body['notes'] = notes;
+      if (shipTo != null) body['ship_to'] = shipTo;
+      if (body.isEmpty) return;
+      await pb.collection('purchase_orders').update(id, body: body);
+    } catch (e) {
+      print('Error updating purchase order: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> deletePurchaseOrder(String id) async {
+    try {
+      final items = await pb.collection('purchase_order_lines').getFullList(
+        filter: 'purchase_order = "$id"',
+      );
+      for (final item in items) {
+        await pb.collection('purchase_order_lines').delete(item.id);
+      }
+      await pb.collection('purchase_orders').delete(id);
+    } catch (e) {
+      print('Error deleting purchase order: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<dynamic>> getPurchaseOrderLines(String purchaseOrderId) async {
+    try {
+      return await pb.collection('purchase_order_lines').getFullList(
+        filter: 'purchase_order = "$purchaseOrderId"',
+        sort: 'sort_order,created',
+      );
+    } catch (e) {
+      print('Error getting purchase order lines: $e');
+      rethrow;
+    }
+  }
+
+  Future<dynamic> createPurchaseOrderLine({
+    required String purchaseOrderId,
+    required String description,
+    required num quantity,
+    double? unitPrice,
+    int sortOrder = 0,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        'purchase_order': purchaseOrderId,
+        'description': description,
+        'quantity': quantity,
+        'sort_order': sortOrder,
+      };
+      if (unitPrice != null) body['unit_price'] = unitPrice;
+      return await pb.collection('purchase_order_lines').create(body: body);
+    } catch (e) {
+      print('Error creating purchase order line: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> replacePurchaseOrderLines({
+    required String purchaseOrderId,
+    required List<Map<String, dynamic>> lines,
+  }) async {
+    final existing = await getPurchaseOrderLines(purchaseOrderId);
+    for (final row in existing) {
+      await pb.collection('purchase_order_lines').delete(row.id);
+    }
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      final desc = '${line['description'] ?? ''}'.trim();
+      if (desc.isEmpty) continue;
+      final qty = (line['quantity'] as num?) ?? 1;
+      final unit = line['unit_price'];
+      await createPurchaseOrderLine(
+        purchaseOrderId: purchaseOrderId,
+        description: desc,
+        quantity: qty,
+        unitPrice: unit is num ? unit.toDouble() : null,
+        sortOrder: i,
+      );
     }
   }
 

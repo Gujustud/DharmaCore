@@ -1127,3 +1127,99 @@ Map<String, dynamic>? _tryDecodeJsonMap(String raw) {
   } catch (_) {}
   return null;
 }
+
+/// Outbound purchase order (vendor PDF), not material receiving Purchases.
+class PurchaseOrder {
+  final String id;
+  final String poNumber;
+  final DateTime poDate;
+  final String status; // draft | sent | closed
+  final String? supplierId;
+  final String? supplierName;
+  final String? jobId;
+  final String? jobNumber;
+  final String? notes;
+  final String? shipTo;
+
+  PurchaseOrder({
+    required this.id,
+    required this.poNumber,
+    required this.poDate,
+    required this.status,
+    this.supplierId,
+    this.supplierName,
+    this.jobId,
+    this.jobNumber,
+    this.notes,
+    this.shipTo,
+  });
+
+  factory PurchaseOrder.fromRecord(dynamic record) {
+    final data = record.data as Map<String, dynamic>? ?? {};
+    String? supplierName;
+    String? jobNumber;
+    try {
+      if (record.expand != null && record.expand['supplier'] != null) {
+        final s = record.expand['supplier'];
+        final raw = (s is List && s.isNotEmpty) ? s[0] : s;
+        supplierName = raw.data?['company_name']?.toString();
+      }
+    } catch (_) {}
+    try {
+      if (record.expand != null && record.expand['job'] != null) {
+        final j = record.expand['job'];
+        final raw = (j is List && j.isNotEmpty) ? j[0] : j;
+        jobNumber = raw.data?['job_number']?.toString();
+      }
+    } catch (_) {}
+    final status = '${data['status'] ?? 'draft'}'.trim();
+    DateTime poDate;
+    try {
+      poDate = DateTime.parse('${data['po_date'] ?? record.created}');
+    } catch (_) {
+      poDate = DateTime.now();
+    }
+    return PurchaseOrder(
+      id: record.id as String,
+      poNumber: '${data['po_number'] ?? ''}'.trim(),
+      poDate: poDate,
+      status: status.isEmpty ? 'draft' : status,
+      supplierId: data['supplier']?.toString(),
+      supplierName: supplierName,
+      jobId: data['job']?.toString(),
+      jobNumber: jobNumber,
+      notes: data['notes']?.toString(),
+      shipTo: data['ship_to']?.toString(),
+    );
+  }
+}
+
+class PurchaseOrderLine {
+  final String id;
+  final String purchaseOrderId;
+  final String description;
+  final num quantity;
+  final double? unitPrice;
+  final int sortOrder;
+
+  PurchaseOrderLine({
+    required this.id,
+    required this.purchaseOrderId,
+    required this.description,
+    required this.quantity,
+    this.unitPrice,
+    this.sortOrder = 0,
+  });
+
+  factory PurchaseOrderLine.fromRecord(dynamic record) {
+    final data = record.data as Map<String, dynamic>? ?? {};
+    return PurchaseOrderLine(
+      id: record.id as String,
+      purchaseOrderId: '${data['purchase_order'] ?? ''}',
+      description: '${data['description'] ?? ''}',
+      quantity: (data['quantity'] as num?) ?? 1,
+      unitPrice: (data['unit_price'] as num?)?.toDouble(),
+      sortOrder: (data['sort_order'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
