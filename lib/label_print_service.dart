@@ -890,15 +890,17 @@ class LabelPrintService {
       final heightOk = h <= maxBlock + 0.5;
       if (widthOk && heightOk) break;
 
-      if (nameFontSize > nameFontMin + 0.05) {
-        nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
-        continue;
+      // Shrink name and field together so meta stays readable while
+      // the column still matches the QR height.
+      final canName = nameFontSize > nameFontMin + 0.05;
+      final canField = fieldFontSize > fieldFontMin + 0.05;
+      if (!canName && !canField) break;
+      if (canName) {
+        nameFontSize = math.max(nameFontMin, nameFontSize * 0.94);
       }
-      if (fieldFontSize > fieldFontMin + 0.05) {
-        fieldFontSize = math.max(fieldFontMin, fieldFontSize * 0.94);
-        continue;
+      if (canField) {
+        fieldFontSize = math.max(fieldFontMin, fieldFontSize * 0.96);
       }
-      break;
     }
 
     // Pin text to QR: name top = QR top, last line bottom = QR bottom.
