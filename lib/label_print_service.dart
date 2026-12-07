@@ -808,37 +808,48 @@ class LabelPrintService {
     final qrX = (imageWidth - rightMargin - qrSize).toDouble();
     final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
-    // Fixed sizes (scale with tape dots only — never shrink per label).
-    final nameFontSize = math.max(15.0, imageHeight * 0.20);
+    // LBH/TL stay fixed. Name uses the same sizing as bin labels: start large,
+    // wrap with max pack on line 1, shrink until the name block fits textMax.
     final fieldFontSize = math.max(14.0, imageHeight * 0.16);
+    final nameFontMax = math.max(18.0, imageHeight * 0.28);
+    final nameFontMin = math.max(11.0, imageHeight * 0.14);
+    final maxBlock = imageHeight - 2 * edgePad;
 
-    final trimmedName = toolName.trim();
-    final nameLines = _measureLabelLine(trimmedName, nameFontSize) <= textMax
-        ? [trimmedName]
-        : _wrapToolNameTwoLines(trimmedName, nameFontSize, textMax);
+    var nameFontSize = nameFontMax;
+    var nameLines = <String>[toolName.trim()];
+    late TextPainter columnPainter;
 
-    final columnPainter = TextPainter(
-      text: TextSpan(
-        children: [
-          for (var i = 0; i < nameLines.length; i++)
+    for (var attempt = 0; attempt < 24; attempt++) {
+      nameLines = _wrapToolNameTwoLines(toolName, nameFontSize, textMax);
+      columnPainter = TextPainter(
+        text: TextSpan(
+          children: [
+            for (var i = 0; i < nameLines.length; i++)
+              TextSpan(
+                text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
+                style: _binLabelTextStyle(nameFontSize).copyWith(height: 1.05),
+              ),
             TextSpan(
-              text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
-              style: _binLabelTextStyle(nameFontSize).copyWith(height: 1.05),
+              text: '\n$lbhLine',
+              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.2),
             ),
-          TextSpan(
-            text: '\n$lbhLine',
-            style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.2),
-          ),
-          // Extra leading before TL for clearer LBH / TL separation.
-          TextSpan(
-            text: '\n$tlLine',
-            style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.45),
-          ),
-        ],
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: nameLines.length + 2,
-    )..layout(maxWidth: textMax);
+            // Extra leading before TL for clearer LBH / TL separation.
+            TextSpan(
+              text: '\n$tlLine',
+              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.45),
+            ),
+          ],
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: nameLines.length + 2,
+      )..layout(maxWidth: textMax);
+
+      final widthOk = columnPainter.width <= textMax + 0.5;
+      final heightOk = columnPainter.height <= maxBlock + 0.5;
+      if (widthOk && heightOk) break;
+      if (nameFontSize <= nameFontMin + 0.05) break;
+      nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
+    }
 
     final textTop = ((imageHeight - columnPainter.height) / 2)
         .clamp(edgePad, imageHeight - edgePad - columnPainter.height)
