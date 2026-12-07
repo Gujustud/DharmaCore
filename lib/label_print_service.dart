@@ -771,7 +771,6 @@ class LabelPrintService {
     final qrVerticalMargin = math.max(2, (4 * s).round());
     final minGap = math.max(14.0, 36.0 * s);
     final edgePad = math.max(4.0, imageHeight * 0.05);
-    final lineGap = math.max(4.0, imageHeight * 0.035).roundToDouble();
 
     final maxAlongPx = math.max(
       80,
@@ -805,61 +804,49 @@ class LabelPrintService {
     final qrX = (imageWidth - rightMargin - qrSize).toDouble();
     final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
-    // Slightly smaller name than before; LBH/TL share a common field size.
-    // Vertical stack uses measured ink rows so ascent/descent padding does not
-    // make the name look shifted vs LBH/TL.
+    // One column TextPainter so name + LBH/TL share one centered block
+    // (avoids per-line ascent quirks that looked vertically uneven).
     final fieldFontMax = math.max(14.0, imageHeight * 0.16);
     final fieldFontMin = math.max(10.0, imageHeight * 0.10);
     final nameFontMax = math.max(16.0, imageHeight * 0.22);
     final nameFontMin = math.max(11.0, imageHeight * 0.11);
-    final maxInkBlock = imageHeight - 2 * edgePad;
+    final maxBlock = imageHeight - 2 * edgePad;
 
     var fieldFontSize = fieldFontMax;
     var nameFontSize = nameFontMax;
-    late List<TextPainter> painters;
-    late List<(double, double)> inks;
-    var textBlockH = double.infinity;
+    late TextPainter columnPainter;
 
     for (var attempt = 0; attempt < 28; attempt++) {
       final nameLines =
           _wrapToolNameTwoLines(toolName, nameFontSize, textMax);
-      final namePainters = <TextPainter>[
-        for (final line in nameLines)
-          TextPainter(
-            text: TextSpan(
-              text: line,
-              style: _binLabelTextStyle(nameFontSize),
+      columnPainter = TextPainter(
+        text: TextSpan(
+          children: [
+            for (var i = 0; i < nameLines.length; i++)
+              TextSpan(
+                text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
+                style: _binLabelTextStyle(nameFontSize).copyWith(height: 1.05),
+              ),
+            TextSpan(
+              text: '\n$lbhLine',
+              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.15),
             ),
-            textDirection: TextDirection.ltr,
-            maxLines: 1,
-          )..layout(maxWidth: textMax),
-      ];
-      final lbhPainter = TextPainter(
-        text: TextSpan(text: lbhLine, style: _binLabelTextStyle(fieldFontSize)),
+            TextSpan(
+              text: '\n$tlLine',
+              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.15),
+            ),
+          ],
+        ),
         textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout(maxWidth: textMax);
-      final tlPainter = TextPainter(
-        text: TextSpan(text: tlLine, style: _binLabelTextStyle(fieldFontSize)),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
+        maxLines: nameLines.length + 2,
       )..layout(maxWidth: textMax);
 
-      painters = [...namePainters, lbhPainter, tlPainter];
-      inks = [
-        for (final p in painters) await _inkRows(p),
-      ];
-      final gaps = painters.length - 1;
-      textBlockH = inks.fold<double>(0, (sum, r) => sum + (r.$2 - r.$1)) +
-          gaps * lineGap;
-
-      final widthOk = painters.every((p) => p.width <= textMax + 0.5);
-      final heightOk = textBlockH <= maxInkBlock + 0.5;
+      final widthOk = columnPainter.width <= textMax + 0.5;
+      final heightOk = columnPainter.height <= maxBlock + 0.5;
       if (widthOk && heightOk) break;
 
-      // Prefer shrinking the name first; then fields if still too wide/tall.
       if (nameFontSize > nameFontMin + 0.05 &&
-          (!widthOk || textBlockH > maxInkBlock)) {
+          (!widthOk || columnPainter.height > maxBlock)) {
         nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
         continue;
       }
@@ -870,21 +857,16 @@ class LabelPrintService {
       break;
     }
 
-    final textTop = ((imageHeight - textBlockH) / 2)
-        .clamp(edgePad, imageHeight.toDouble())
-        .roundToDouble();
+    final textTop = ((imageHeight - columnPainter.height) / 2)
+        .clamp(edgePad, imageHeight - edgePad - columnPainter.height)
+        .toDouble();
 
     return _canvasLabelToPng(
       imageWidth: imageWidth,
       imageHeight: imageHeight,
       rightPad: rightMargin,
       paint: (canvas) {
-        var y = textTop;
-        for (var i = 0; i < painters.length; i++) {
-          // Offset by ink top so each line's glyphs share the same stack rhythm.
-          painters[i].paint(canvas, Offset(leftMargin, y - inks[i].$1));
-          y += inks[i].$2 - inks[i].$1 + lineGap;
-        }
+        columnPainter.paint(canvas, Offset(leftMargin, textTop));
         _paintQr(
           canvas,
           qrImage: qrImage,
