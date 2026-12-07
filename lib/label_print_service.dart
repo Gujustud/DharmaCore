@@ -903,13 +903,21 @@ class LabelPrintService {
       }
     }
 
-    // Pin text to QR: name top = QR top, last line bottom = QR bottom.
-    // Gaps must divide leftover exactly — never force a floor here or the
-    // last line drops below the QR (that was the misalignment).
+    // Pin *ink* to the QR: first glyph top = QR top, last glyph bottom =
+    // QR bottom. Line-box heights include empty ascent/descent, so aligning
+    // by TextPainter.height still looks short or overshoots; use ink rows.
+    // Gaps divide leftover exactly — never re-apply minGapFloor here (that
+    // pushed TL below the QR when leftover was near zero).
     final allPainters = [...namePainters, ...metaPainters];
-    final linesH = allPainters.fold<double>(0, (a, p) => a + p.height);
+    final inks = <(double, double)>[
+      for (final p in allPainters) await _inkRows(p),
+    ];
+    final inkHeights = [
+      for (final ink in inks) ink.$2 - ink.$1,
+    ];
+    final totalInk = inkHeights.fold<double>(0, (a, b) => a + b);
     final gaps = math.max(0, allPainters.length - 1);
-    final leftover = (qrSize - linesH).clamp(0.0, qrSize.toDouble());
+    final leftover = (qrSize - totalInk).clamp(0.0, qrSize.toDouble());
     final gapSize = gaps == 0 ? 0.0 : leftover / gaps;
 
     return _canvasLabelToPng(
@@ -917,11 +925,15 @@ class LabelPrintService {
       imageHeight: imageHeight,
       rightPad: rightMargin,
       paint: (canvas) {
-        var y = qrY;
+        // inkY = absolute Y where the next line's ink must start.
+        var inkY = qrY;
         for (var i = 0; i < allPainters.length; i++) {
-          allPainters[i].paint(canvas, Offset(leftMargin, y));
-          y += allPainters[i].height;
-          if (i < allPainters.length - 1) y += gapSize;
+          final inkTop = inks[i].$1;
+          final inkBottom = inks[i].$2;
+          final paintY = inkY - inkTop;
+          allPainters[i].paint(canvas, Offset(leftMargin, paintY));
+          inkY += inkBottom - inkTop;
+          if (i < allPainters.length - 1) inkY += gapSize;
         }
         _paintQr(
           canvas,
