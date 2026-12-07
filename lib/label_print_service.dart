@@ -939,21 +939,26 @@ class LabelPrintService {
           .fold<double>(0, (a, b) => a + b);
       final available = qrBottom - nameInkBottom;
       final metaGapSlots = math.max(0, metaCount - 1);
-      // Modest name→Brand bump; Brand→TL share the rest as equal ink gaps.
-      var nameToMeta = math.min(
-        math.max(minGapFloor * 1.8, imageHeight * 0.055),
-        available * 0.18,
+      final free = available - metaInkSum;
+      // name→Brand = metaGap + bump, Brand→TL = metaGap (equal).
+      // free = (metaGap + bump) + metaGapSlots*metaGap = metaCount*metaGap + bump
+      var bump = math.min(
+        math.max(minGapFloor, imageHeight * 0.035),
+        free * 0.12,
       );
-      var remaining = available - metaInkSum - nameToMeta;
-      if (remaining < metaGapSlots * 1.0) {
-        nameToMeta = math.max(
-          0.0,
-          available - metaInkSum - metaGapSlots * 1.0,
-        );
-        remaining = available - metaInkSum - nameToMeta;
+      if (metaCount == 0) {
+        bump = 0;
       }
-      final metaGap =
-          metaGapSlots == 0 ? 0.0 : remaining / metaGapSlots;
+      var metaGap = metaCount == 0
+          ? 0.0
+          : (free - bump) / metaCount;
+      if (metaGap < 0) {
+        bump = 0;
+        metaGap = free / math.max(1, metaCount);
+      }
+      final nameToMeta = metaGapSlots == 0 && metaCount == 1
+          ? free // single meta line: all free space above it
+          : metaGap + bump;
 
       var inkY = nameInkBottom + nameToMeta;
       for (var i = 0; i < metaCount; i++) {
