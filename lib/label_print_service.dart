@@ -735,41 +735,66 @@ class LabelPrintService {
   }
 
   /// Plaintext QR payload for a holder tool tag (any camera scanner).
+  /// [locationPath] is the full inventory path, e.g. "Toolbox A-Drawer C-Row 2-Bin 279".
   static String toolTagQrPayload({
     required String toolName,
     String? brand,
     String? modelNumber,
     String? lbh,
     String? tl,
-    String? binCode,
+    String? locationPath,
   }) {
     final lines = <String>[toolName.trim()];
     final b = (brand ?? '').trim();
     final m = (modelNumber ?? '').trim();
     final lbhVal = (lbh ?? '').trim();
     final tlVal = (tl ?? '').trim();
-    var bin = (binCode ?? '').trim();
-    if (bin.contains('-')) {
-      bin = bin.substring(bin.lastIndexOf('-') + 1);
-    }
+    final loc = (locationPath ?? '').trim();
     if (b.isNotEmpty) lines.add('Brand: $b');
     if (m.isNotEmpty) lines.add('Model: $m');
     if (lbhVal.isNotEmpty) lines.add('LBH: $lbhVal');
     if (tlVal.isNotEmpty) lines.add('TL: $tlVal');
-    if (bin.isNotEmpty) lines.add('BIN: $bin');
+    if (loc.isNotEmpty) lines.add('Location: $loc');
     return lines.join('\n');
   }
 
+  /// Prefer a single name line: shrink [fontSize] first; wrap only at [fontMin].
+  /// Returns (lines, fontSizeUsed).
+  static (List<String>, double) _toolTagNameLines(
+    String toolName,
+    double fontSize,
+    double maxWidth,
+    double fontMin,
+  ) {
+    final trimmed = toolName.trim();
+    if (trimmed.isEmpty) return ([''], fontSize);
+    if (_measureLabelLine(trimmed, fontSize) <= maxWidth) {
+      return ([trimmed], fontSize);
+    }
+
+    var size = fontSize;
+    while (size > fontMin + 0.05) {
+      size = math.max(fontMin, size * 0.92);
+      if (_measureLabelLine(trimmed, size) <= maxWidth) {
+        return ([trimmed], size);
+      }
+    }
+    return (
+      _wrapToolNameTwoLines(trimmed, fontMin, maxWidth),
+      fontMin,
+    );
+  }
+
   /// 18mm holder-tag sticker (max [targetToolTagLengthMm]): name + LBH/TL + QR.
-  /// Name wraps up to 2 lines and shrinks to fit — not mid-string truncated.
-  /// Empty [lbh]/[tl] print as blanks for sharpie. QR encodes name/brand/model/LBH/TL/bin.
+  /// Keeps the name on one line when possible. Empty [lbh]/[tl] → sharpie blanks.
+  /// QR encodes name/brand/model/LBH/TL/full location path.
   static Future<Uint8List> generateToolTagLabelImage({
     required String toolName,
     String? lbh,
     String? tl,
     String? brand,
     String? modelNumber,
-    String? binCode,
+    String? locationPath,
     int? width,
     int? height,
   }) async {
@@ -778,7 +803,8 @@ class LabelPrintService {
     final leftMargin = math.max(6.0, 12.0 * s);
     final rightMargin = math.max(6, (12 * s).round());
     final qrVerticalMargin = math.max(2, (4 * s).round());
-    final minGap = math.max(14.0, 36.0 * s);
+    // Slightly tighter gap so a long tool name can stay on one line.
+    final minGap = math.max(12.0, 28.0 * s);
     final edgePad = math.max(4.0, imageHeight * 0.05);
 
     final maxAlongPx = math.max(
@@ -799,7 +825,7 @@ class LabelPrintService {
       modelNumber: modelNumber,
       lbh: lbh,
       tl: tl,
-      binCode: binCode,
+      locationPath: locationPath,
     );
     final qrCode = QrCode.fromData(
       data: qrData,
@@ -813,8 +839,7 @@ class LabelPrintService {
     final qrX = (imageWidth - rightMargin - qrSize).toDouble();
     final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
-    // One column TextPainter so name + LBH/TL share one centered block
-    // (avoids per-line ascent quirks that looked vertically uneven).
+    // One column TextPainter so name + LBH/TL share one centered block.
     final fieldFontMax = math.max(14.0, imageHeight * 0.16);
     final fieldFontMin = math.max(10.0, imageHeight * 0.10);
     final nameFontMax = math.max(15.0, imageHeight * 0.20);
@@ -826,8 +851,14 @@ class LabelPrintService {
     late TextPainter columnPainter;
 
     for (var attempt = 0; attempt < 28; attempt++) {
-      final nameLines =
-          _wrapToolNameTwoLines(toolName, nameFontSize, textMax);
+      final (nameLines, fittedNameSize) = _toolTagNameLines(
+        toolName,
+        nameFontSize,
+        textMax,
+        nameFontMin,
+      );
+      nameFontSize = fittedNameSize;
+
       columnPainter = TextPainter(
         text: TextSpan(
           children: [
@@ -838,11 +869,12 @@ class LabelPrintService {
               ),
             TextSpan(
               text: '\n$lbhLine',
-              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.15),
+              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.2),
             ),
+            // Extra leading before TL for clearer LBH / TL separation.
             TextSpan(
               text: '\n$tlLine',
-              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.15),
+              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.45),
             ),
           ],
         ),
@@ -895,7 +927,7 @@ class LabelPrintService {
     String? tl,
     String? brand,
     String? modelNumber,
-    String? binCode,
+    String? locationPath,
   }) async {
     final height = await preferredLabelHeightPx(tapeHeightMm: tapeHeightMm18);
     final pngBytes = await generateToolTagLabelImage(
@@ -904,7 +936,7 @@ class LabelPrintService {
       tl: tl,
       brand: brand,
       modelNumber: modelNumber,
-      binCode: binCode,
+      locationPath: locationPath,
       height: height,
     );
     await sendLabelPng(

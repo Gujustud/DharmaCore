@@ -4789,20 +4789,23 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     final model = _modelNumberController.text.trim().isNotEmpty
         ? _modelNumberController.text.trim()
         : (tool.modelNumber ?? '');
-    String? binCode;
+    // Full path like inventory chip: "Toolbox A-Drawer C-Row 2-Bin 279".
+    String? locationPath;
+    Location? locForTag;
     final bins = _getBinToolLocations();
-    if (bins.isNotEmpty && bins.first.location != null) {
-      binCode = LabelPrintService.getBinCodeForLocation(
-        bins.first.location!,
-        _allLocations,
-      );
+    if (bins.isNotEmpty) {
+      locForTag = bins.first.location;
     } else {
       for (final tlLoc in _toolLocations) {
-        final loc = tlLoc.location;
-        if (loc == null) continue;
-        binCode = LabelPrintService.getBinCodeForLocation(loc, _allLocations);
-        break;
+        if (tlLoc.location != null) {
+          locForTag = tlLoc.location;
+          break;
+        }
       }
+    }
+    if (locForTag != null) {
+      locationPath =
+          LabelPrintService.getPathNames(locForTag, _allLocations).join('-');
     }
 
     if (!kIsWeb && mounted) {
@@ -4831,7 +4834,7 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
         tl: tl,
         brand: brand,
         modelNumber: model,
-        binCode: binCode,
+        locationPath: locationPath,
       );
       if (mounted) {
         if (!kIsWeb) Navigator.of(context, rootNavigator: true).pop();
