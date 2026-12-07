@@ -26,6 +26,10 @@ class Tool {
   final String? size;
   final String? serialNumber;
   final String? photo;  // NEW
+  /// Length below holder — filled on tool-tag print, persisted for reprints.
+  final String? lbh;
+  /// Overall / tool length for the tag — persisted with [lbh].
+  final String? tl;
   final String? brand;  // Display name (from expand)
   final String? supplier;  // Display name (from expand)
   final dynamic record;  // NEW - stores the original PocketBase record
@@ -53,6 +57,8 @@ class Tool {
     this.size,
     this.serialNumber,
     this.photo,
+    this.lbh,
+    this.tl,
     this.brand,
     this.supplier,
     this.record,
@@ -104,6 +110,14 @@ class Tool {
       size: data['size'],
       serialNumber: data['serial_number'],
       photo: data['photo'],  // NEW
+      lbh: () {
+        final s = data['lbh']?.toString().trim();
+        return (s == null || s.isEmpty) ? null : s;
+      }(),
+      tl: () {
+        final s = data['tl']?.toString().trim();
+        return (s == null || s.isEmpty) ? null : s;
+      }(),
       brand: getExpandedName('brand', 'name'),  // FIXED - handles both array and object
       supplier: getExpandedName('supplier', 'company_name'),  // FIXED - handles both array and object
       record: record,  // NEW - store the original record

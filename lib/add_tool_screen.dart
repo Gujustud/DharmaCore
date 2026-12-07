@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'add_inventory_dialog.dart';
@@ -295,6 +295,10 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
   
   // Manual buy list (restock)
   bool _needsRestock = false;
+
+  // Tool-tag sticker LBH / TL (persisted on inventory for reprints)
+  String? _tagLbh;
+  String? _tagTl;
   
   // Initialization state
   bool _isInitialized = false;
@@ -1310,6 +1314,8 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     if (tool.fluteLength != null) {
       _fluteLengthController.text = tool.fluteLength.toString();
     }
+    _tagLbh = tool.lbh;
+    _tagTl = tool.tl;
     if (tool.cornerRad != null) {
       _cornerRadController.text = tool.cornerRad.toString();
     }
@@ -4718,10 +4724,11 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
   }
 
   /// Optional LBH/TL fill, then print 18mm holder-tag sticker.
+  /// Prefills from the last saved values; print persists them on the tool.
   Future<void> _showPrintToolTagDialog() async {
     if (widget.tool == null) return;
-    final lbhController = TextEditingController();
-    final tlController = TextEditingController();
+    final lbhController = TextEditingController(text: _tagLbh ?? '');
+    final tlController = TextEditingController(text: _tagTl ?? '');
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -4736,7 +4743,8 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
             ),
             const SizedBox(height: 12),
             const Text(
-              'Leave LBH / TL blank to print empty lines for sharpie.',
+              'Leave LBH / TL blank to print empty lines for sharpie. '
+              'Values are saved on the tool for the next reprint.',
               style: TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -4773,8 +4781,8 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
         ],
       ),
     );
-    final lbh = lbhController.text;
-    final tl = tlController.text;
+    final lbh = lbhController.text.trim();
+    final tl = tlController.text.trim();
     lbhController.dispose();
     tlController.dispose();
     if (confirmed != true || !mounted) return;
@@ -4828,11 +4836,32 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     }
 
     try {
+      final lbhVal = (lbh ?? '').trim();
+      final tlVal = (tl ?? '').trim();
+      // Persist before/with print so a failed printer still keeps the values.
+      try {
+        await PocketBaseService().pb.collection('inventory').update(
+          tool.id,
+          body: {
+            'lbh': lbhVal.isEmpty ? null : lbhVal,
+            'tl': tlVal.isEmpty ? null : tlVal,
+          },
+        );
+        if (mounted) {
+          setState(() {
+            _tagLbh = lbhVal.isEmpty ? null : lbhVal;
+            _tagTl = tlVal.isEmpty ? null : tlVal;
+          });
+        }
+      } catch (e) {
+        debugPrint('Failed to save tool tag LBH/TL: $e');
+      }
+
       await LabelPrintService.printToolTagLabel(
         toolName: tool.toolName,
         toolId: tool.id,
-        lbh: lbh,
-        tl: tl,
+        lbh: lbhVal.isEmpty ? null : lbhVal,
+        tl: tlVal.isEmpty ? null : tlVal,
         brand: brand,
         modelNumber: model,
         binCode: binCode,
