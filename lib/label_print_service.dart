@@ -758,36 +758,9 @@ class LabelPrintService {
     return lines.join('\n');
   }
 
-  /// Prefer a single name line: shrink [fontSize] first; wrap only at [fontMin].
-  /// Returns (lines, fontSizeUsed).
-  static (List<String>, double) _toolTagNameLines(
-    String toolName,
-    double fontSize,
-    double maxWidth,
-    double fontMin,
-  ) {
-    final trimmed = toolName.trim();
-    if (trimmed.isEmpty) return ([''], fontSize);
-    if (_measureLabelLine(trimmed, fontSize) <= maxWidth) {
-      return ([trimmed], fontSize);
-    }
-
-    var size = fontSize;
-    while (size > fontMin + 0.05) {
-      size = math.max(fontMin, size * 0.92);
-      if (_measureLabelLine(trimmed, size) <= maxWidth) {
-        return ([trimmed], size);
-      }
-    }
-    return (
-      _wrapToolNameTwoLines(trimmed, fontMin, maxWidth),
-      fontMin,
-    );
-  }
-
   /// 18mm holder-tag sticker (max [targetToolTagLengthMm]): name + LBH/TL + QR.
-  /// Keeps the name on one line when possible. Empty [lbh]/[tl] → sharpie blanks.
-  /// QR encodes name/brand/model/LBH/TL/full location path.
+  /// Fixed font sizes — one name line when it fits, two lines only when needed.
+  /// Empty [lbh]/[tl] → sharpie blanks. QR: name/brand/model/LBH/TL/full location.
   static Future<Uint8List> generateToolTagLabelImage({
     required String toolName,
     String? lbh,
@@ -803,7 +776,6 @@ class LabelPrintService {
     final leftMargin = math.max(6.0, 12.0 * s);
     final rightMargin = math.max(6, (12 * s).round());
     final qrVerticalMargin = math.max(2, (4 * s).round());
-    // Slightly tighter gap so a long tool name can stay on one line.
     final minGap = math.max(12.0, 28.0 * s);
     final edgePad = math.max(4.0, imageHeight * 0.05);
 
@@ -839,64 +811,37 @@ class LabelPrintService {
     final qrX = (imageWidth - rightMargin - qrSize).toDouble();
     final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
-    // One column TextPainter so name + LBH/TL share one centered block.
-    final fieldFontMax = math.max(14.0, imageHeight * 0.16);
-    final fieldFontMin = math.max(10.0, imageHeight * 0.10);
-    final nameFontMax = math.max(15.0, imageHeight * 0.20);
-    final nameFontMin = math.max(11.0, imageHeight * 0.11);
-    final maxBlock = imageHeight - 2 * edgePad;
+    // Fixed sizes (scale with tape dots only — never shrink per label).
+    final nameFontSize = math.max(15.0, imageHeight * 0.20);
+    final fieldFontSize = math.max(14.0, imageHeight * 0.16);
 
-    var fieldFontSize = fieldFontMax;
-    var nameFontSize = nameFontMax;
-    late TextPainter columnPainter;
+    final trimmedName = toolName.trim();
+    final nameLines = _measureLabelLine(trimmedName, nameFontSize) <= textMax
+        ? [trimmedName]
+        : _wrapToolNameTwoLines(trimmedName, nameFontSize, textMax);
 
-    for (var attempt = 0; attempt < 28; attempt++) {
-      final (nameLines, fittedNameSize) = _toolTagNameLines(
-        toolName,
-        nameFontSize,
-        textMax,
-        nameFontMin,
-      );
-      nameFontSize = fittedNameSize;
-
-      columnPainter = TextPainter(
-        text: TextSpan(
-          children: [
-            for (var i = 0; i < nameLines.length; i++)
-              TextSpan(
-                text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
-                style: _binLabelTextStyle(nameFontSize).copyWith(height: 1.05),
-              ),
+    final columnPainter = TextPainter(
+      text: TextSpan(
+        children: [
+          for (var i = 0; i < nameLines.length; i++)
             TextSpan(
-              text: '\n$lbhLine',
-              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.2),
+              text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
+              style: _binLabelTextStyle(nameFontSize).copyWith(height: 1.05),
             ),
-            // Extra leading before TL for clearer LBH / TL separation.
-            TextSpan(
-              text: '\n$tlLine',
-              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.45),
-            ),
-          ],
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: nameLines.length + 2,
-      )..layout(maxWidth: textMax);
-
-      final widthOk = columnPainter.width <= textMax + 0.5;
-      final heightOk = columnPainter.height <= maxBlock + 0.5;
-      if (widthOk && heightOk) break;
-
-      if (nameFontSize > nameFontMin + 0.05 &&
-          (!widthOk || columnPainter.height > maxBlock)) {
-        nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
-        continue;
-      }
-      if (fieldFontSize > fieldFontMin + 0.05) {
-        fieldFontSize = math.max(fieldFontMin, fieldFontSize * 0.92);
-        continue;
-      }
-      break;
-    }
+          TextSpan(
+            text: '\n$lbhLine',
+            style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.2),
+          ),
+          // Extra leading before TL for clearer LBH / TL separation.
+          TextSpan(
+            text: '\n$tlLine',
+            style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.45),
+          ),
+        ],
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: nameLines.length + 2,
+    )..layout(maxWidth: textMax);
 
     final textTop = ((imageHeight - columnPainter.height) / 2)
         .clamp(edgePad, imageHeight - edgePad - columnPainter.height)
