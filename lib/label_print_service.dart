@@ -851,9 +851,8 @@ class LabelPrintService {
       nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
     }
 
-    final textTop = ((imageHeight - columnPainter.height) / 2)
-        .clamp(edgePad, imageHeight - edgePad - columnPainter.height)
-        .toDouble();
+    // Top-left like bin labels (QR stays vertically centered).
+    final textTop = edgePad;
 
     return _canvasLabelToPng(
       imageWidth: imageWidth,
