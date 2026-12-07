@@ -4785,6 +4785,28 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     if (widget.tool == null) return;
 
     final tool = widget.tool!;
+    final brand = (_selectedBrandName ?? tool.brand)?.trim();
+    final model = _modelNumberController.text.trim().isNotEmpty
+        ? _modelNumberController.text.trim()
+        : (tool.modelNumber ?? '');
+    // Abbreviated path for QR, e.g. A-C-2-279.
+    String? binCode;
+    Location? locForTag;
+    final bins = _getBinToolLocations();
+    if (bins.isNotEmpty) {
+      locForTag = bins.first.location;
+    } else {
+      for (final tlLoc in _toolLocations) {
+        if (tlLoc.location != null) {
+          locForTag = tlLoc.location;
+          break;
+        }
+      }
+    }
+    if (locForTag != null) {
+      binCode =
+          LabelPrintService.getBinCodeForLocation(locForTag, _allLocations);
+    }
 
     if (!kIsWeb && mounted) {
       showDialog<void>(
@@ -4811,6 +4833,9 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
         toolId: tool.id,
         lbh: lbh,
         tl: tl,
+        brand: brand,
+        modelNumber: model,
+        binCode: binCode,
       );
       if (mounted) {
         if (!kIsWeb) Navigator.of(context, rootNavigator: true).pop();
