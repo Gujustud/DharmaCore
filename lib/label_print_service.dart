@@ -815,8 +815,8 @@ class LabelPrintService {
     // Name matches bin-label sizing. Meta (brand/model/LBH/TL) share one field
     // size and equal gaps; shrink name first, then field, until the column fits
     // on the tape (overflow was crushing Model→LBH spacing).
-    final nameFontMax = math.max(18.0, imageHeight * 0.26);
-    final nameFontMin = math.max(11.0, imageHeight * 0.14);
+    final nameFontMax = math.max(20.0, imageHeight * 0.30);
+    final nameFontMin = math.max(12.0, imageHeight * 0.15);
     final fieldFontMax = math.max(13.0, imageHeight * 0.15);
     final fieldFontMin = math.max(10.0, imageHeight * 0.11);
     // Fit within the QR’s vertical span so we can pin text top/bottom to it.
