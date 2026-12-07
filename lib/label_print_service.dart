@@ -935,23 +935,30 @@ class LabelPrintService {
       paintYs[nameCount] = qrBottom - inks[nameCount].$2;
     } else if (metaCount > 1) {
       // Equal paintY step ⇒ equal baselines for the shared meta style.
-      // nameToMeta (ink) = ratio * step, solved with last ink on QR bottom.
-      const ratio = 1.55;
+      // Keep name→Brand only *slightly* larger than meta leading so Brand→TL
+      // gets enough stride (a big name gap was crushing Model under Harvey's y).
       final inkTop0 = inks[nameCount].$1;
       final inkBottomLast = inks[nameCount + metaCount - 1].$2;
-      final rSpan =
-          qrBottom - inkBottomLast - nameInkBottom + inkTop0;
-      if (rSpan <= 0) {
-        // Degenerate: pack meta to the bottom with zero step padding.
-        final yLast = qrBottom - inkBottomLast;
+      final yLast = qrBottom - inkBottomLast;
+      final available = qrBottom - nameInkBottom;
+      // Modest name bump — most of [available] goes to even meta leading.
+      var nameToMeta = math.min(
+        math.max(minGapFloor * 1.8, imageHeight * 0.055),
+        available * 0.18,
+      );
+      var y0 = nameInkBottom + nameToMeta - inkTop0;
+      if (yLast <= y0 + (metaCount - 1)) {
+        // Not enough room for the bump — fall back to equal split.
+        nameToMeta = math.max(0.0, available * 0.12);
+        y0 = nameInkBottom + nameToMeta - inkTop0;
+      }
+      if (yLast <= y0) {
+        final packStep = metaPainters[0].height;
         for (var i = 0; i < metaCount; i++) {
           paintYs[nameCount + i] =
-              yLast - (metaCount - 1 - i) * metaPainters[0].height;
+              yLast - (metaCount - 1 - i) * packStep;
         }
       } else {
-        final nameToMeta = ratio * rSpan / ((metaCount - 1) + ratio);
-        final y0 = nameInkBottom + nameToMeta - inkTop0;
-        final yLast = qrBottom - inkBottomLast;
         final step = (yLast - y0) / (metaCount - 1);
         for (var i = 0; i < metaCount; i++) {
           paintYs[nameCount + i] = y0 + i * step;
