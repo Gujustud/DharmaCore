@@ -904,14 +904,16 @@ class LabelPrintService {
     }
 
     // Pin first name ink to QR top and last meta ink to QR bottom.
-    // Brand→TL: equal baseline/layout steps. Equal ink gaps made Brand→Model
-    // look too open (Harvey's "y" sits in that gap); shared baselines keep
-    // Brand/Model/LBH/TL on one rhythm. Name→Brand still gets a modest bump.
+    // Brand→TL: equal *ink-to-ink* gaps (even white between glyph boxes).
+    // Name→Brand = that gap + a small bump.
     final allPainters = [...namePainters, ...metaPainters];
     final nameCount = namePainters.length;
     final metaCount = metaPainters.length;
     final inks = <(double, double)>[
       for (final p in allPainters) await _inkRows(p),
+    ];
+    final inkHeights = [
+      for (final ink in inks) ink.$2 - ink.$1,
     ];
     final qrBottom = qrY + qrSize;
     final paintYs = List<double>.filled(allPainters.length, 0.0);
@@ -930,33 +932,35 @@ class LabelPrintService {
         ? qrY
         : paintYs[nameCount - 1] + inks[nameCount - 1].$2;
 
-    if (metaCount == 1) {
-      paintYs[nameCount] = qrBottom - inks[nameCount].$2;
-    } else if (metaCount > 1) {
-      final inkTop0 = inks[nameCount].$1;
-      final inkBottomLast = inks[nameCount + metaCount - 1].$2;
-      final yLast = qrBottom - inkBottomLast;
+    if (metaCount >= 1) {
+      final metaInkSum = inkHeights
+          .skip(nameCount)
+          .fold<double>(0, (a, b) => a + b);
       final available = qrBottom - nameInkBottom;
-      var nameToMeta = math.min(
-        math.max(minGapFloor * 1.6, imageHeight * 0.05),
-        available * 0.16,
+      final metaGapSlots = math.max(0, metaCount - 1);
+      final free = available - metaInkSum;
+      // name→Brand = metaGap + bump; Brand→TL share metaGap.
+      var bump = math.min(
+        math.max(minGapFloor, imageHeight * 0.035),
+        math.max(0.0, free) * 0.12,
       );
-      var y0 = nameInkBottom + nameToMeta - inkTop0;
-      if (yLast <= y0 + (metaCount - 1)) {
-        nameToMeta = math.max(0.0, available * 0.1);
-        y0 = nameInkBottom + nameToMeta - inkTop0;
+      var metaGap = metaCount == 0
+          ? 0.0
+          : (free - bump) / metaCount;
+      if (metaGap < 0) {
+        bump = 0;
+        metaGap = free / math.max(1, metaCount);
       }
-      if (yLast <= y0) {
-        final pack = metaPainters[0].height;
-        for (var i = 0; i < metaCount; i++) {
-          paintYs[nameCount + i] =
-              yLast - (metaCount - 1 - i) * pack;
-        }
-      } else {
-        final step = (yLast - y0) / (metaCount - 1);
-        for (var i = 0; i < metaCount; i++) {
-          paintYs[nameCount + i] = y0 + i * step;
-        }
+      final nameToMeta = metaGapSlots == 0 && metaCount == 1
+          ? free
+          : metaGap + bump;
+
+      var inkY = nameInkBottom + nameToMeta;
+      for (var i = 0; i < metaCount; i++) {
+        final idx = nameCount + i;
+        paintYs[idx] = inkY - inks[idx].$1;
+        inkY += inkHeights[idx];
+        if (i < metaGapSlots) inkY += metaGap;
       }
     }
 

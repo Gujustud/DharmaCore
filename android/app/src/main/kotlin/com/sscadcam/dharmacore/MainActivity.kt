@@ -112,6 +112,10 @@ class MainActivity : FlutterActivity() {
      * so Flutter bitmaps print 1:1 with no bilinear shrink:
      * P710/P715: 108 (18mm) / 66 (12mm) — 112/70 minus 2+2.
      * P910: 236 (18mm) / 150 (12mm) — 256/170 minus 10+10.
+     *
+     * If any P910 is paired, rasterize at P910 dots even when a P710 is
+     * preferred/first — print failover to the 910 used to letterbox a
+     * 108-dot strip into a tiny soft sticker. P710 still downscales cleanly.
      */
     private fun preferredTapeDots(tapeMm: Int): Int {
         val useW12 = tapeMm in 11..13
@@ -122,12 +126,19 @@ class MainActivity : FlutterActivity() {
         } catch (_: SecurityException) {
             emptySet()
         }
-        val device = orderedBrotherDevices(bonded).firstOrNull()
-        val model = device?.let { modelNameFor(it) } ?: ""
-        val isP710 = model.contains("P710") || model.contains("P715")
+        val devices = orderedBrotherDevices(bonded)
+        val anyP910 = devices.any { dev ->
+            val m = modelNameFor(dev)
+            !m.contains("P710") && !m.contains("P715")
+        }
+        val onlyP710 = devices.isNotEmpty() && devices.all { dev ->
+            val m = modelNameFor(dev)
+            m.contains("P710") || m.contains("P715")
+        }
+        val useP710Dots = onlyP710 && !anyP910
         return when {
-            isP710 && useW12 -> 66
-            isP710 -> 108
+            useP710Dots && useW12 -> 66
+            useP710Dots -> 108
             useW12 -> 150
             else -> 236
         }

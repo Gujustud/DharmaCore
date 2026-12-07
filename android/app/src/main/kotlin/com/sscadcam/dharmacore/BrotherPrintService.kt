@@ -58,7 +58,7 @@ class BrotherPrintService : Service() {
         private const val MARGIN_ACROSS_P710 = 2
 
         /** Leading / trailing pad along the tape (feed direction). */
-        private const val LEAD_PAD_DOTS = 14
+        private const val LEAD_PAD_DOTS = 10
         private const val TRAIL_PAD_DOTS = 10
 
         fun jobsDir(context: Context): File =
@@ -209,12 +209,13 @@ class BrotherPrintService : Service() {
             info.port = port
             info.macAddress = mac
             info.workPath = workDir.absolutePath
-            // P910: FIT_TO_PAPER — ORIGINAL JNI-aborts when dots ≠ expected W18.
             // P710: ORIGINAL — FIT_TO_PAPER + high-res often squashes to a short strip.
-            info.printMode = if (isP710Family) {
-                PrinterInfo.PrintMode.ORIGINAL
-            } else {
-                PrinterInfo.PrintMode.FIT_TO_PAPER
+            // P910: ORIGINAL when we already padded to exact head width (256/170);
+            // FIT_TO_PAPER otherwise (and as a historical fallback when dots ≠ W18).
+            info.printMode = when {
+                isP710Family -> PrinterInfo.PrintMode.ORIGINAL
+                bitmap.width == targetTapeDots -> PrinterInfo.PrintMode.ORIGINAL
+                else -> PrinterInfo.PrintMode.FIT_TO_PAPER
             }
             // Half-cut between copies keeps one continuous strip; full cut at end.
             info.numberOfCopies = copies
@@ -369,8 +370,10 @@ class BrotherPrintService : Service() {
 
     /**
      * Fit content into the printable band with **uniform** scale (keep glyph
-     * aspect). Prefer 1:1 pad when Flutter already rendered at inner width
-     * (P710 108→112, P910 236→256). Never bilinear-filter 1-bit rasters.
+     * aspect). Prefer 1:1 pad when Flutter already rendered near inner width
+     * (P910 236→256). If the bitmap is a P710-sized strip (~108) sent to a
+     * P910, **scale up** to fill the head — letterboxing left a short, soft,
+     * half-height sticker on the 910. Never bilinear-filter 1-bit rasters.
      */
     private fun fitToPrintableArea(
         src: Bitmap,
@@ -382,8 +385,9 @@ class BrotherPrintService : Service() {
         val margin = marginBase.coerceAtMost((width / 2) - 1).coerceAtLeast(0)
         val innerW = (width - margin * 2).coerceAtLeast(1)
 
-        // Already at-or-under head width: center + pad, no resample.
-        if (src.width <= width) {
+        // Small gap to full head width (e.g. 236→256): center 1:1, no resample.
+        val nearNative = src.width <= width && src.width >= (innerW * 0.85f)
+        if (nearNative) {
             val out = Bitmap.createBitmap(
                 width,
                 src.height + LEAD_PAD_DOTS + TRAIL_PAD_DOTS,
@@ -395,9 +399,9 @@ class BrotherPrintService : Service() {
             return hardenBlackWhite(out)
         }
 
+        // Upscale (P710 art → P910) or downscale (P910 art → P710).
         val scale = innerW.toFloat() / src.width.toFloat()
         val innerH = (src.height * scale).toInt().coerceAtLeast(1)
-
         val scaled = if (src.width == innerW && src.height == innerH) {
             src
         } else {
