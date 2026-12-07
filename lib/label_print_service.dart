@@ -783,8 +783,12 @@ class LabelPrintService {
 
     final lbhVal = (lbh ?? '').trim();
     final tlVal = (tl ?? '').trim();
+    final brandVal = (brand ?? '').trim();
+    final modelVal = (modelNumber ?? '').trim();
     final lbhLine = lbhVal.isEmpty ? 'LBH: ________' : 'LBH: $lbhVal';
     final tlLine = tlVal.isEmpty ? 'TL:  ________' : 'TL:  $tlVal';
+    final brandLine = brandVal.isEmpty ? null : 'Brand: $brandVal';
+    final modelLine = modelVal.isEmpty ? null : 'Model: $modelVal';
 
     final qrMaxSide = math.max(48, (imageHeight * 0.90).round());
     final qrData = toolTagQrPayload(
@@ -808,12 +812,29 @@ class LabelPrintService {
     final qrX = (imageWidth - rightMargin - qrSize).toDouble();
     final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
-    // LBH/TL stay fixed. Name uses the same sizing as bin labels: start large,
-    // wrap with max pack on line 1, shrink until the name block fits textMax.
+    // Brand/model/LBH/TL stay fixed field size. Name matches bin-label sizing:
+    // wrap with max pack on line 1, shrink until the column fits.
     final fieldFontSize = math.max(14.0, imageHeight * 0.16);
     final nameFontMax = math.max(18.0, imageHeight * 0.28);
     final nameFontMin = math.max(11.0, imageHeight * 0.14);
     final maxBlock = imageHeight - 2 * edgePad;
+
+    String fitFieldLine(String line) {
+      if (_measureLabelLine(line, fieldFontSize) <= textMax) return line;
+      var t = line;
+      while (t.length > 1 &&
+          _measureLabelLine('$t…', fieldFontSize) > textMax) {
+        t = t.substring(0, t.length - 1);
+      }
+      return '$t…';
+    }
+
+    final metaLines = <String>[
+      if (brandLine != null) fitFieldLine(brandLine),
+      if (modelLine != null) fitFieldLine(modelLine),
+      lbhLine,
+      tlLine,
+    ];
 
     var nameFontSize = nameFontMax;
     var nameLines = <String>[toolName.trim()];
@@ -829,19 +850,18 @@ class LabelPrintService {
                 text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
                 style: _binLabelTextStyle(nameFontSize).copyWith(height: 1.05),
               ),
-            TextSpan(
-              text: '\n$lbhLine',
-              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.2),
-            ),
-            // Extra leading before TL for clearer LBH / TL separation.
-            TextSpan(
-              text: '\n$tlLine',
-              style: _binLabelTextStyle(fieldFontSize).copyWith(height: 1.45),
-            ),
+            for (var i = 0; i < metaLines.length; i++)
+              TextSpan(
+                text: '\n${metaLines[i]}',
+                // Extra leading before TL (last meta line).
+                style: _binLabelTextStyle(fieldFontSize).copyWith(
+                  height: i == metaLines.length - 1 ? 1.45 : 1.2,
+                ),
+              ),
           ],
         ),
         textDirection: TextDirection.ltr,
-        maxLines: nameLines.length + 2,
+        maxLines: nameLines.length + metaLines.length,
       )..layout(maxWidth: textMax);
 
       final widthOk = columnPainter.width <= textMax + 0.5;
