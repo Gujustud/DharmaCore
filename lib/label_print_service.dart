@@ -836,36 +836,62 @@ class LabelPrintService {
       tlLine,
     ];
 
+    // Even gaps: name lines tight; then a clear step into meta; equal meta gaps.
+    final nameLineGap = math.max(2.0, imageHeight * 0.02).roundToDouble();
+    final nameToMetaGap = math.max(6.0, imageHeight * 0.045).roundToDouble();
+    final metaLineGap = math.max(5.0, imageHeight * 0.04).roundToDouble();
+
     var nameFontSize = nameFontMax;
     var nameLines = <String>[toolName.trim()];
-    late TextPainter columnPainter;
+    late List<TextPainter> namePainters;
+    late List<TextPainter> metaPainters;
+    var columnHeight = double.infinity;
 
     for (var attempt = 0; attempt < 24; attempt++) {
       nameLines = _wrapToolNameTwoLines(toolName, nameFontSize, textMax);
-      columnPainter = TextPainter(
-        text: TextSpan(
-          children: [
-            for (var i = 0; i < nameLines.length; i++)
-              TextSpan(
-                text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
-                style: _binLabelTextStyle(nameFontSize).copyWith(height: 1.05),
-              ),
-            for (var i = 0; i < metaLines.length; i++)
-              TextSpan(
-                text: '\n${metaLines[i]}',
-                // Extra leading before TL (last meta line).
-                style: _binLabelTextStyle(fieldFontSize).copyWith(
-                  height: i == metaLines.length - 1 ? 1.45 : 1.2,
-                ),
-              ),
-          ],
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: nameLines.length + metaLines.length,
-      )..layout(maxWidth: textMax);
+      namePainters = [
+        for (final line in nameLines)
+          TextPainter(
+            text: TextSpan(
+              text: line,
+              style: _binLabelTextStyle(nameFontSize),
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+          )..layout(maxWidth: textMax),
+      ];
+      metaPainters = [
+        for (final line in metaLines)
+          TextPainter(
+            text: TextSpan(
+              text: line,
+              style: _binLabelTextStyle(fieldFontSize),
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+          )..layout(maxWidth: textMax),
+      ];
 
-      final widthOk = columnPainter.width <= textMax + 0.5;
-      final heightOk = columnPainter.height <= maxBlock + 0.5;
+      var h = 0.0;
+      for (var i = 0; i < namePainters.length; i++) {
+        h += namePainters[i].height;
+        if (i < namePainters.length - 1) h += nameLineGap;
+      }
+      if (metaPainters.isNotEmpty) {
+        h += nameToMetaGap;
+        for (var i = 0; i < metaPainters.length; i++) {
+          h += metaPainters[i].height;
+          if (i < metaPainters.length - 1) h += metaLineGap;
+        }
+      }
+      columnHeight = h;
+
+      final maxW = [
+        ...namePainters.map((p) => p.width),
+        ...metaPainters.map((p) => p.width),
+      ].fold<double>(0, math.max);
+      final widthOk = maxW <= textMax + 0.5;
+      final heightOk = columnHeight <= maxBlock + 0.5;
       if (widthOk && heightOk) break;
       if (nameFontSize <= nameFontMin + 0.05) break;
       nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
@@ -879,7 +905,20 @@ class LabelPrintService {
       imageHeight: imageHeight,
       rightPad: rightMargin,
       paint: (canvas) {
-        columnPainter.paint(canvas, Offset(leftMargin, textTop));
+        var y = textTop;
+        for (var i = 0; i < namePainters.length; i++) {
+          namePainters[i].paint(canvas, Offset(leftMargin, y));
+          y += namePainters[i].height;
+          if (i < namePainters.length - 1) y += nameLineGap;
+        }
+        if (metaPainters.isNotEmpty) {
+          y += nameToMetaGap;
+          for (var i = 0; i < metaPainters.length; i++) {
+            metaPainters[i].paint(canvas, Offset(leftMargin, y));
+            y += metaPainters[i].height;
+            if (i < metaPainters.length - 1) y += metaLineGap;
+          }
+        }
         _paintQr(
           canvas,
           qrImage: qrImage,
