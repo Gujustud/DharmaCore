@@ -734,40 +734,18 @@ class LabelPrintService {
     return doc.save();
   }
 
-  /// Plaintext QR payload for a holder tool tag (any camera scanner).
-  /// [locationPath] is the full inventory path, e.g. "Toolbox A-Drawer C-Row 2-Bin 279".
-  static String toolTagQrPayload({
-    required String toolName,
-    String? brand,
-    String? modelNumber,
-    String? lbh,
-    String? tl,
-    String? locationPath,
-  }) {
-    final lines = <String>[toolName.trim()];
-    final b = (brand ?? '').trim();
-    final m = (modelNumber ?? '').trim();
-    final lbhVal = (lbh ?? '').trim();
-    final tlVal = (tl ?? '').trim();
-    final loc = (locationPath ?? '').trim();
-    if (b.isNotEmpty) lines.add('Brand: $b');
-    if (m.isNotEmpty) lines.add('Model: $m');
-    if (lbhVal.isNotEmpty) lines.add('LBH: $lbhVal');
-    if (tlVal.isNotEmpty) lines.add('TL: $tlVal');
-    if (loc.isNotEmpty) lines.add('Location: $loc');
-    return lines.join('\n');
-  }
+  /// Deep-link QR for a holder tool tag. Scan → open tool detail in-app
+  /// (handler to be wired; payload is ready now).
+  static String toolTagQrPayload(String toolId) => 'dharma://tool/$toolId';
 
   /// 18mm holder-tag sticker (max [targetToolTagLengthMm]): name + LBH/TL + QR.
   /// Fixed font sizes — one name line when it fits, two lines only when needed.
-  /// Empty [lbh]/[tl] → sharpie blanks. QR: name/brand/model/LBH/TL/full location.
+  /// Empty [lbh]/[tl] → sharpie blanks. QR = [toolTagQrPayload] (~90% tape height).
   static Future<Uint8List> generateToolTagLabelImage({
     required String toolName,
+    required String toolId,
     String? lbh,
     String? tl,
-    String? brand,
-    String? modelNumber,
-    String? locationPath,
     int? width,
     int? height,
   }) async {
@@ -775,7 +753,6 @@ class LabelPrintService {
     final s = imageHeight / labelHeightPx;
     final leftMargin = math.max(6.0, 12.0 * s);
     final rightMargin = math.max(6, (12 * s).round());
-    final qrVerticalMargin = math.max(2, (4 * s).round());
     final minGap = math.max(12.0, 28.0 * s);
     final edgePad = math.max(4.0, imageHeight * 0.05);
 
@@ -790,15 +767,9 @@ class LabelPrintService {
     final lbhLine = lbhVal.isEmpty ? 'LBH: ________' : 'LBH: $lbhVal';
     final tlLine = tlVal.isEmpty ? 'TL:  ________' : 'TL:  $tlVal';
 
-    final qrMaxSide = imageHeight - 2 * qrVerticalMargin;
-    final qrData = toolTagQrPayload(
-      toolName: toolName,
-      brand: brand,
-      modelNumber: modelNumber,
-      lbh: lbh,
-      tl: tl,
-      locationPath: locationPath,
-    );
+    // ~90% of tape height — short deep-link QR stays simple/scannable.
+    final qrMaxSide = math.max(48, (imageHeight * 0.90).round());
+    final qrData = toolTagQrPayload(toolId);
     final qrCode = QrCode.fromData(
       data: qrData,
       errorCorrectLevel: QrErrorCorrectLevel.L,
@@ -868,20 +839,16 @@ class LabelPrintService {
   /// Print 18mm tool-tag sticker (holder tags). Optional [lbh]/[tl] fill the blanks.
   static Future<void> printToolTagLabel({
     required String toolName,
+    required String toolId,
     String? lbh,
     String? tl,
-    String? brand,
-    String? modelNumber,
-    String? locationPath,
   }) async {
     final height = await preferredLabelHeightPx(tapeHeightMm: tapeHeightMm18);
     final pngBytes = await generateToolTagLabelImage(
       toolName: toolName,
+      toolId: toolId,
       lbh: lbh,
       tl: tl,
-      brand: brand,
-      modelNumber: modelNumber,
-      locationPath: locationPath,
       height: height,
     );
     await sendLabelPng(

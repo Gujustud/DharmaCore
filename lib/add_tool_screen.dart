@@ -4785,28 +4785,6 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     if (widget.tool == null) return;
 
     final tool = widget.tool!;
-    final brand = (_selectedBrandName ?? tool.brand)?.trim();
-    final model = _modelNumberController.text.trim().isNotEmpty
-        ? _modelNumberController.text.trim()
-        : (tool.modelNumber ?? '');
-    // Full path like inventory chip: "Toolbox A-Drawer C-Row 2-Bin 279".
-    String? locationPath;
-    Location? locForTag;
-    final bins = _getBinToolLocations();
-    if (bins.isNotEmpty) {
-      locForTag = bins.first.location;
-    } else {
-      for (final tlLoc in _toolLocations) {
-        if (tlLoc.location != null) {
-          locForTag = tlLoc.location;
-          break;
-        }
-      }
-    }
-    if (locForTag != null) {
-      locationPath =
-          LabelPrintService.getPathNames(locForTag, _allLocations).join('-');
-    }
 
     if (!kIsWeb && mounted) {
       showDialog<void>(
@@ -4830,11 +4808,9 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     try {
       await LabelPrintService.printToolTagLabel(
         toolName: tool.toolName,
+        toolId: tool.id,
         lbh: lbh,
         tl: tl,
-        brand: brand,
-        modelNumber: model,
-        locationPath: locationPath,
       );
       if (mounted) {
         if (!kIsWeb) Navigator.of(context, rootNavigator: true).pop();
