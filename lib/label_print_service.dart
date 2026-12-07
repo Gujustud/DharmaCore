@@ -759,7 +759,7 @@ class LabelPrintService {
     if (m.isNotEmpty) lines.add('Model: $m');
     if (lbhVal.isNotEmpty) lines.add('LBH: $lbhVal');
     if (tlVal.isNotEmpty) lines.add('TL: $tlVal');
-    if (bin.isNotEmpty) lines.add('BIN: $bin');
+    if (bin.isNotEmpty) lines.add('LOCATION: $bin');
     return lines.join('\n');
   }
 
