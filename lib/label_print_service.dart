@@ -903,40 +903,59 @@ class LabelPrintService {
       }
     }
 
-    // Pin *ink* to the QR: first glyph top = QR top, last glyph bottom =
-    // QR bottom. Brand→TL gaps stay equal; name→Brand gets a slight bump.
-    // Never re-apply minGapFloor while painting (that pushed TL below the QR).
+    // Pin first name ink to QR top and last meta ink to QR bottom.
+    // Brand→TL use equal *layout* steps (same baseline rhythm) — ink-to-ink
+    // gaps look uneven when a line has descenders (e.g. "y" in Harvey).
+    // Name→Brand gets a slightly larger visual gap than that meta step.
     final allPainters = [...namePainters, ...metaPainters];
     final nameCount = namePainters.length;
     final metaCount = metaPainters.length;
     final inks = <(double, double)>[
       for (final p in allPainters) await _inkRows(p),
     ];
-    final totalInk = inks.fold<double>(0, (a, ink) => a + (ink.$2 - ink.$1));
-    final gapCount = math.max(0, allPainters.length - 1);
-    final leftover = (qrSize - totalInk).clamp(0.0, qrSize.toDouble());
+    final qrBottom = qrY + qrSize;
+    final paintYs = List<double>.filled(allPainters.length, 0.0);
 
-    // Per-gap sizes: equal base across all slots, plus extra after the name.
-    final gapSizes = List<double>.filled(gapCount, 0.0);
-    if (gapCount > 0) {
-      final nameToMetaIndex = nameCount > 0 && metaCount > 0 ? nameCount - 1 : -1;
-      var nameExtra = 0.0;
-      if (nameToMetaIndex >= 0) {
-        nameExtra = math.min(
-          leftover * 0.28,
-          math.max(minGapFloor, imageHeight * 0.045),
-        );
-        // Keep Brand→TL from collapsing if leftover is tight.
-        if (leftover - nameExtra < gapCount * 1.0) {
-          nameExtra = math.max(0.0, leftover - gapCount * 1.0);
+    // Name block: first glyph top on the QR top; wrapped name lines share
+    // one stride (same font size → equal layout tops).
+    if (nameCount > 0) {
+      paintYs[0] = qrY - inks[0].$1;
+      if (nameCount > 1) {
+        final nameStride = namePainters[0].height;
+        for (var i = 1; i < nameCount; i++) {
+          paintYs[i] = paintYs[0] + i * nameStride;
         }
       }
-      final base = (leftover - nameExtra) / gapCount;
-      for (var i = 0; i < gapCount; i++) {
-        gapSizes[i] = base;
-      }
-      if (nameToMetaIndex >= 0) {
-        gapSizes[nameToMetaIndex] = base + nameExtra;
+    }
+    final nameInkBottom = nameCount == 0
+        ? qrY
+        : paintYs[nameCount - 1] + inks[nameCount - 1].$2;
+
+    if (metaCount == 1) {
+      paintYs[nameCount] = qrBottom - inks[nameCount].$2;
+    } else if (metaCount > 1) {
+      // Equal paintY step ⇒ equal baselines for the shared meta style.
+      // nameToMeta (ink) = ratio * step, solved with last ink on QR bottom.
+      const ratio = 1.55;
+      final inkTop0 = inks[nameCount].$1;
+      final inkBottomLast = inks[nameCount + metaCount - 1].$2;
+      final rSpan =
+          qrBottom - inkBottomLast - nameInkBottom + inkTop0;
+      if (rSpan <= 0) {
+        // Degenerate: pack meta to the bottom with zero step padding.
+        final yLast = qrBottom - inkBottomLast;
+        for (var i = 0; i < metaCount; i++) {
+          paintYs[nameCount + i] =
+              yLast - (metaCount - 1 - i) * metaPainters[0].height;
+        }
+      } else {
+        final nameToMeta = ratio * rSpan / ((metaCount - 1) + ratio);
+        final y0 = nameInkBottom + nameToMeta - inkTop0;
+        final yLast = qrBottom - inkBottomLast;
+        final step = (yLast - y0) / (metaCount - 1);
+        for (var i = 0; i < metaCount; i++) {
+          paintYs[nameCount + i] = y0 + i * step;
+        }
       }
     }
 
@@ -945,15 +964,8 @@ class LabelPrintService {
       imageHeight: imageHeight,
       rightPad: rightMargin,
       paint: (canvas) {
-        // inkY = absolute Y where the next line's ink must start.
-        var inkY = qrY;
         for (var i = 0; i < allPainters.length; i++) {
-          final inkTop = inks[i].$1;
-          final inkBottom = inks[i].$2;
-          final paintY = inkY - inkTop;
-          allPainters[i].paint(canvas, Offset(leftMargin, paintY));
-          inkY += inkBottom - inkTop;
-          if (i < gapCount) inkY += gapSizes[i];
+          allPainters[i].paint(canvas, Offset(leftMargin, paintYs[i]));
         }
         _paintQr(
           canvas,
