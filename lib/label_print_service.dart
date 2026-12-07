@@ -838,8 +838,8 @@ class LabelPrintService {
 
     // Even gaps: name lines tight; then a clear step into meta; equal meta gaps.
     final nameLineGap = math.max(2.0, imageHeight * 0.02).roundToDouble();
-    final nameToMetaGap = math.max(6.0, imageHeight * 0.045).roundToDouble();
-    final metaLineGap = math.max(5.0, imageHeight * 0.04).roundToDouble();
+    final nameToMetaGap = math.max(8.0, imageHeight * 0.055).roundToDouble();
+    final metaLineGap = math.max(8.0, imageHeight * 0.055).roundToDouble();
 
     var nameFontSize = nameFontMax;
     var nameLines = <String>[toolName.trim()];
