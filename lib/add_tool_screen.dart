@@ -4784,6 +4784,27 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
   Future<void> _printToolTag({String? lbh, String? tl}) async {
     if (widget.tool == null) return;
 
+    final tool = widget.tool!;
+    final brand = (_selectedBrandName ?? tool.brand)?.trim();
+    final model = _modelNumberController.text.trim().isNotEmpty
+        ? _modelNumberController.text.trim()
+        : (tool.modelNumber ?? '');
+    String? binCode;
+    final bins = _getBinToolLocations();
+    if (bins.isNotEmpty && bins.first.location != null) {
+      binCode = LabelPrintService.getBinCodeForLocation(
+        bins.first.location!,
+        _allLocations,
+      );
+    } else {
+      for (final tlLoc in _toolLocations) {
+        final loc = tlLoc.location;
+        if (loc == null) continue;
+        binCode = LabelPrintService.getBinCodeForLocation(loc, _allLocations);
+        break;
+      }
+    }
+
     if (!kIsWeb && mounted) {
       showDialog<void>(
         context: context,
@@ -4805,9 +4826,12 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
 
     try {
       await LabelPrintService.printToolTagLabel(
-        toolName: widget.tool!.toolName,
+        toolName: tool.toolName,
         lbh: lbh,
         tl: tl,
+        brand: brand,
+        modelNumber: model,
+        binCode: binCode,
       );
       if (mounted) {
         if (!kIsWeb) Navigator.of(context, rootNavigator: true).pop();

@@ -80,8 +80,8 @@ class LabelPrintService {
   /// does not crop, and short names keep tablet-matching type size.
   static const double targetLabelLengthMm = 70;
 
-  /// Along-tape length for 18mm tool-tag stickers (Chrome → Brother).
-  static const double targetToolTagLengthMm = 60;
+  /// Max along-tape length for 18mm tool-tag stickers (physical tag limit).
+  static const double targetToolTagLengthMm = 65;
 
   /// Trim trailing blank tape: keep ink + [rightPad] px only.
   static img.Image _cropLabelToContent(img.Image image, {int rightPad = 16}) {
@@ -725,78 +725,145 @@ class LabelPrintService {
     return doc.save();
   }
 
-  /// 18mm holder-tag sticker: tool name + LBH/TL lines.
-  /// LBH = length below holder. Empty [lbh]/[tl] print as blanks for sharpie.
+  /// Plaintext QR payload for a holder tool tag (any camera scanner).
+  static String toolTagQrPayload({
+    required String toolName,
+    String? brand,
+    String? modelNumber,
+    String? lbh,
+    String? tl,
+    String? binCode,
+  }) {
+    final lines = <String>[toolName.trim()];
+    final b = (brand ?? '').trim();
+    final m = (modelNumber ?? '').trim();
+    final lbhVal = (lbh ?? '').trim();
+    final tlVal = (tl ?? '').trim();
+    var bin = (binCode ?? '').trim();
+    if (bin.contains('-')) {
+      bin = bin.substring(bin.lastIndexOf('-') + 1);
+    }
+    if (b.isNotEmpty) lines.add('Brand: $b');
+    if (m.isNotEmpty) lines.add('Model: $m');
+    if (lbhVal.isNotEmpty) lines.add('LBH: $lbhVal');
+    if (tlVal.isNotEmpty) lines.add('TL: $tlVal');
+    if (bin.isNotEmpty) lines.add('BIN: $bin');
+    return lines.join('\n');
+  }
+
+  /// 18mm holder-tag sticker (max [targetToolTagLengthMm]): name + LBH/TL + QR.
+  /// Name wraps up to 2 lines and shrinks to fit — not mid-string truncated.
+  /// Empty [lbh]/[tl] print as blanks for sharpie. QR encodes name/brand/model/LBH/TL/bin.
   static Future<Uint8List> generateToolTagLabelImage({
     required String toolName,
     String? lbh,
     String? tl,
+    String? brand,
+    String? modelNumber,
+    String? binCode,
     int? width,
     int? height,
   }) async {
     final imageHeight = height ?? labelHeightPx;
-    const edgePad = 1.0;
-    // Whole-pixel offsets keep stems on the 180 dpi dot grid.
-    final lineGap = math.max(2.0, imageHeight * 0.05).roundToDouble();
-    const fieldToNameRatio = 0.78;
-    final leftMargin = math.max(3.0, imageHeight * 0.05).roundToDouble();
-    final rightMargin = math.max(3, (imageHeight * 0.06).round());
-    const maxNameChars = 28;
+    final s = imageHeight / labelHeightPx;
+    final leftMargin = math.max(6.0, 12.0 * s);
+    final rightMargin = math.max(6, (12 * s).round());
+    final qrVerticalMargin = math.max(2, (4 * s).round());
+    final minGap = math.max(14.0, 36.0 * s);
+    final edgePad = math.max(2.0, imageHeight * 0.04);
+    final lineGap = math.max(2.0, imageHeight * 0.02).roundToDouble();
+
+    final maxAlongPx = math.max(
+      80,
+      (imageHeight * targetToolTagLengthMm / tapeHeightMm18).round(),
+    );
+    final imageWidth = width ?? maxAlongPx;
+
     final lbhVal = (lbh ?? '').trim();
     final tlVal = (tl ?? '').trim();
     final lbhLine = lbhVal.isEmpty ? 'LBH: ________' : 'LBH: $lbhVal';
     final tlLine = tlVal.isEmpty ? 'TL:  ________' : 'TL:  $tlVal';
 
-    var name = toolName.trim();
-    if (name.length > maxNameChars) {
-      name = '${name.substring(0, maxNameChars - 1)}…';
-    }
+    final qrMaxSide = imageHeight - 2 * qrVerticalMargin;
+    final qrData = toolTagQrPayload(
+      toolName: toolName,
+      brand: brand,
+      modelNumber: modelNumber,
+      lbh: lbh,
+      tl: tl,
+      binCode: binCode,
+    );
+    final qrCode = QrCode.fromData(
+      data: qrData,
+      errorCorrectLevel: QrErrorCorrectLevel.L,
+    );
+    final qrImage = QrImage(qrCode);
+    final qrModuleCount = qrImage.moduleCount;
+    final qrModulePixel = (qrMaxSide / qrModuleCount).floor().clamp(1, 40);
+    final qrSize = qrModuleCount * qrModulePixel;
+    final qrY = (imageHeight - qrSize) / 2;
+    final qrX = (imageWidth - rightMargin - qrSize).toDouble();
+    final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
-    // Size by measured ink so the three lines fill the printable tape height.
-    final maxBlock = imageHeight - 2 * edgePad;
-    var nameFontSize = imageHeight * 0.45;
-    late TextPainter namePainter;
+    // Field lines (LBH/TL) take a fixed share; name fills remaining height.
+    final fieldFontMax = math.max(14.0, imageHeight * 0.18);
+    final fieldFontMin = math.max(10.0, imageHeight * 0.11);
+    final nameFontMax = math.max(18.0, imageHeight * 0.28);
+    final nameFontMin = math.max(11.0, imageHeight * 0.12);
+
+    var fieldFontSize = fieldFontMax;
     late TextPainter lbhPainter;
     late TextPainter tlPainter;
-    var inks = <(double, double)>[];
-    var textBlockH = double.infinity;
-    for (var attempt = 0; attempt < 12; attempt++) {
-      final fieldFontSize = nameFontSize * fieldToNameRatio;
-      namePainter = _labelTextPainter(
-        name,
-        fontSize: nameFontSize,
-        letterSpacing: nameFontSize * 0.04,
-      );
-      lbhPainter = _labelTextPainter(
-        lbhLine,
-        fontSize: fieldFontSize,
-        letterSpacing: fieldFontSize * 0.04,
-      );
-      tlPainter = _labelTextPainter(
-        tlLine,
-        fontSize: fieldFontSize,
-        letterSpacing: fieldFontSize * 0.04,
-      );
-      inks = [
-        await _inkRows(namePainter),
-        await _inkRows(lbhPainter),
-        await _inkRows(tlPainter),
-      ];
-      textBlockH =
-          inks.fold(0.0, (sum, r) => sum + (r.$2 - r.$1)) + 2 * lineGap;
-      final fill = maxBlock / textBlockH;
-      if (fill >= 1.0 && fill < 1.03) break;
-      nameFontSize *= fill > 1.0 ? fill : fill * 0.99;
+    for (var attempt = 0; attempt < 16; attempt++) {
+      lbhPainter = TextPainter(
+        text: TextSpan(text: lbhLine, style: _binLabelTextStyle(fieldFontSize)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: textMax);
+      tlPainter = TextPainter(
+        text: TextSpan(text: tlLine, style: _binLabelTextStyle(fieldFontSize)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: textMax);
+      final fieldsOk = lbhPainter.width <= textMax + 0.5 &&
+          tlPainter.width <= textMax + 0.5;
+      if (fieldsOk || fieldFontSize <= fieldFontMin + 0.05) break;
+      fieldFontSize = math.max(fieldFontMin, fieldFontSize * 0.92);
     }
 
-    final textCol = math.max(
-      namePainter.width,
-      math.max(lbhPainter.width, tlPainter.width),
-    );
-    final computedWidth = (leftMargin + textCol + rightMargin).ceil();
-    final imageWidth = width ?? computedWidth.clamp(80, maxLabelWidthPx);
+    final fieldsH = lbhPainter.height + lineGap + tlPainter.height;
+    final nameAvailH =
+        math.max(8.0, imageHeight - 2 * edgePad - fieldsH - lineGap);
+
+    var nameFontSize = nameFontMax;
+    late TextPainter namePainter;
+    for (var attempt = 0; attempt < 24; attempt++) {
+      final nameLines =
+          _wrapToolNameTwoLines(toolName, nameFontSize, textMax);
+      namePainter = TextPainter(
+        text: TextSpan(
+          children: [
+            for (var i = 0; i < nameLines.length; i++)
+              TextSpan(
+                text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
+                style: _binLabelTextStyle(nameFontSize),
+              ),
+          ],
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: nameLines.length,
+      )..layout(maxWidth: textMax);
+      final widthOk = namePainter.width <= textMax + 0.5;
+      final heightOk = namePainter.height <= nameAvailH + 0.5;
+      if (widthOk && heightOk) break;
+      if (nameFontSize <= nameFontMin + 0.05) break;
+      nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
+    }
+
+    final textBlockH =
+        namePainter.height + lineGap + fieldsH;
     final textTop = ((imageHeight - textBlockH) / 2)
-        .clamp(0.0, imageHeight.toDouble())
+        .clamp(edgePad, imageHeight.toDouble())
         .roundToDouble();
 
     return _canvasLabelToPng(
@@ -805,11 +872,19 @@ class LabelPrintService {
       rightPad: rightMargin,
       paint: (canvas) {
         var y = textTop;
-        final painters = [namePainter, lbhPainter, tlPainter];
-        for (var i = 0; i < painters.length; i++) {
-          painters[i].paint(canvas, Offset(leftMargin, y - inks[i].$1));
-          y += inks[i].$2 - inks[i].$1 + lineGap;
-        }
+        namePainter.paint(canvas, Offset(leftMargin, y));
+        y += namePainter.height + lineGap;
+        lbhPainter.paint(canvas, Offset(leftMargin, y));
+        y += lbhPainter.height + lineGap;
+        tlPainter.paint(canvas, Offset(leftMargin, y));
+        _paintQr(
+          canvas,
+          qrImage: qrImage,
+          moduleCount: qrModuleCount,
+          modulePx: qrModulePixel,
+          originX: qrX,
+          originY: qrY,
+        );
       },
     );
   }
@@ -819,12 +894,18 @@ class LabelPrintService {
     required String toolName,
     String? lbh,
     String? tl,
+    String? brand,
+    String? modelNumber,
+    String? binCode,
   }) async {
     final height = await preferredLabelHeightPx(tapeHeightMm: tapeHeightMm18);
     final pngBytes = await generateToolTagLabelImage(
       toolName: toolName,
       lbh: lbh,
       tl: tl,
+      brand: brand,
+      modelNumber: modelNumber,
+      binCode: binCode,
       height: height,
     );
     await sendLabelPng(
