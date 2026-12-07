@@ -4275,8 +4275,8 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
                 onPressed: _showPrintToolTagDialog,
                 icon: const Icon(Icons.label_outline),
                 tooltip: kIsWeb
-                    ? 'Print ½″ tool tag (system print → PT-P910BT, 12mm)'
-                    : 'Print ½″ tool tag (12mm tape)',
+                    ? 'Print tool tag (system print → PT-P910BT, 18mm)'
+                    : 'Print tool tag (18mm tape)',
               ),
           ],
         ],
@@ -4717,7 +4717,7 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     if (chosen != null) await _printLabelForBin(chosen);
   }
 
-  /// Optional LBH/TL fill, then print 12mm (~½″) holder-tag sticker.
+  /// Optional LBH/TL fill, then print 18mm holder-tag sticker.
   Future<void> _showPrintToolTagDialog() async {
     if (widget.tool == null) return;
     final lbhController = TextEditingController();
@@ -4725,7 +4725,7 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Print tool tag (½″)'),
+        title: const Text('Print tool tag (18mm)'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4815,7 +4815,7 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
           SnackBar(
             content: Text(
               kIsWeb
-                  ? 'Opened system print — PT-P910BT, 12mm, Length ${LabelPrintService.targetToolTagLengthMm.round()} mm'
+                  ? 'Opened system print — PT-P910BT, 18mm, Length ${LabelPrintService.targetToolTagLengthMm.round()} mm'
                   : 'Tool tag sent to Brother printer',
             ),
             backgroundColor: Colors.green,

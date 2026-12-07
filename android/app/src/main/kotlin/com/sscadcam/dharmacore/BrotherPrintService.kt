@@ -32,7 +32,7 @@ class BrotherPrintService : Service() {
         const val EXTRA_MAC = "mac"
         const val EXTRA_MODEL = "model"
         const val EXTRA_JOB_ID = "job_id"
-        /** Tape height in mm: 18 (bin labels) or 12 (~1/2" tool tags). */
+        /** Tape height in mm: 18 (bin + tool tags) or 12 (legacy / SDK). */
         const val EXTRA_TAPE_MM = "tape_mm"
         /** Copies on one strip (Brother numberOfCopies). */
         const val EXTRA_COPIES = "copies"

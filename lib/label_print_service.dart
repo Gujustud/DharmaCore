@@ -13,7 +13,7 @@ import 'package:qr/qr.dart';
 
 import 'models.dart';
 
-/// Label printing for Brother PT-P910BT (18mm bin tags + 12mm / ~1/2" tool tags).
+/// Label printing for Brother PT-P910BT (18mm bin tags + 18mm tool tags).
 /// Bin labels: tool name + BIN + QR. Tool tags: name + LBH/TL blanks (or filled).
 /// Material labels: code / identity / length, QR = piece id.
 /// Android: Bluetooth via Brother SDK. Web/desktop Chrome: system print dialog.
@@ -80,8 +80,8 @@ class LabelPrintService {
   /// does not crop, and short names keep tablet-matching type size.
   static const double targetLabelLengthMm = 70;
 
-  /// Along-tape length for 12mm tool-tag stickers (Chrome → Brother).
-  static const double targetToolTagLengthMm = 50;
+  /// Along-tape length for 18mm tool-tag stickers (Chrome → Brother).
+  static const double targetToolTagLengthMm = 60;
 
   /// Trim trailing blank tape: keep ink + [rightPad] px only.
   static img.Image _cropLabelToContent(img.Image image, {int rightPad = 16}) {
@@ -449,7 +449,7 @@ class LabelPrintService {
 
   /// Send a label PNG to the printer (Android Bluetooth) or system print (web).
   ///
-  /// [tapeHeightMm] selects Brother tape (18 = bin labels, 12 ≈ 1/2" tool tags).
+  /// [tapeHeightMm] selects Brother tape (18 = bin + tool tags; 12 kept for SDK).
   ///
   /// Android: one-tap via Brother SDK in a separate `:brother_print` process.
   /// PT-P910BT is Bluetooth-only — Android's system print dialog will **not**
@@ -725,7 +725,7 @@ class LabelPrintService {
     return doc.save();
   }
 
-  /// 12mm (~1/2") holder-tag sticker: tool name + LBH/TL lines.
+  /// 18mm holder-tag sticker: tool name + LBH/TL lines.
   /// LBH = length below holder. Empty [lbh]/[tl] print as blanks for sharpie.
   static Future<Uint8List> generateToolTagLabelImage({
     required String toolName,
@@ -734,7 +734,7 @@ class LabelPrintService {
     int? width,
     int? height,
   }) async {
-    final imageHeight = height ?? labelHeightPx12mm;
+    final imageHeight = height ?? labelHeightPx;
     const edgePad = 1.0;
     // Whole-pixel offsets keep stems on the 180 dpi dot grid.
     final lineGap = math.max(2.0, imageHeight * 0.05).roundToDouble();
@@ -814,13 +814,13 @@ class LabelPrintService {
     );
   }
 
-  /// Print 12mm tool-tag sticker (holder tags). Optional [lbh]/[tl] fill the blanks.
+  /// Print 18mm tool-tag sticker (holder tags). Optional [lbh]/[tl] fill the blanks.
   static Future<void> printToolTagLabel({
     required String toolName,
     String? lbh,
     String? tl,
   }) async {
-    final height = await preferredLabelHeightPx(tapeHeightMm: tapeHeightMm12);
+    final height = await preferredLabelHeightPx(tapeHeightMm: tapeHeightMm18);
     final pngBytes = await generateToolTagLabelImage(
       toolName: toolName,
       lbh: lbh,
@@ -830,7 +830,7 @@ class LabelPrintService {
     await sendLabelPng(
       pngBytes,
       jobName: 'tool-tag',
-      tapeHeightMm: tapeHeightMm12,
+      tapeHeightMm: tapeHeightMm18,
       lengthMm: targetToolTagLengthMm,
     );
   }

@@ -194,7 +194,7 @@ class _AboutScreenState extends State<AboutScreen> with AutoOpenDrawerMixin {
                         ),
                         const SizedBox(height: 12),
                         _buildFeatureItem('Tool inventory by category with locations (Toolbox → Drawer → Bin)'),
-                        _buildFeatureItem('Transfer history, restock / buy flags, and label printing (bin + ½″ tool tags)'),
+                        _buildFeatureItem('Transfer history, restock / buy flags, and label printing (bin + 18mm tool tags)'),
                         _buildFeatureItem('Inspection calibration schedules, history, and PDFs on the tool record'),
                         _buildFeatureItem('Material stock and cut / leftover tracking'),
                         _buildFeatureItem('Quotes, jobs, customers, and purchase orders'),
