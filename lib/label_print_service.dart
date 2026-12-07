@@ -770,8 +770,8 @@ class LabelPrintService {
     final rightMargin = math.max(6, (12 * s).round());
     final qrVerticalMargin = math.max(2, (4 * s).round());
     final minGap = math.max(14.0, 36.0 * s);
-    final edgePad = math.max(2.0, imageHeight * 0.04);
-    final lineGap = math.max(2.0, imageHeight * 0.02).roundToDouble();
+    final edgePad = math.max(4.0, imageHeight * 0.05);
+    final lineGap = math.max(4.0, imageHeight * 0.035).roundToDouble();
 
     final maxAlongPx = math.max(
       80,
@@ -805,63 +805,71 @@ class LabelPrintService {
     final qrX = (imageWidth - rightMargin - qrSize).toDouble();
     final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
-    // Field lines (LBH/TL) take a fixed share; name fills remaining height.
-    final fieldFontMax = math.max(14.0, imageHeight * 0.18);
-    final fieldFontMin = math.max(10.0, imageHeight * 0.11);
-    final nameFontMax = math.max(18.0, imageHeight * 0.28);
-    final nameFontMin = math.max(11.0, imageHeight * 0.12);
+    // Slightly smaller name than before; LBH/TL share a common field size.
+    // Vertical stack uses measured ink rows so ascent/descent padding does not
+    // make the name look shifted vs LBH/TL.
+    final fieldFontMax = math.max(14.0, imageHeight * 0.16);
+    final fieldFontMin = math.max(10.0, imageHeight * 0.10);
+    final nameFontMax = math.max(16.0, imageHeight * 0.22);
+    final nameFontMin = math.max(11.0, imageHeight * 0.11);
+    final maxInkBlock = imageHeight - 2 * edgePad;
 
     var fieldFontSize = fieldFontMax;
-    late TextPainter lbhPainter;
-    late TextPainter tlPainter;
-    for (var attempt = 0; attempt < 16; attempt++) {
-      lbhPainter = TextPainter(
+    var nameFontSize = nameFontMax;
+    late List<TextPainter> painters;
+    late List<(double, double)> inks;
+    var textBlockH = double.infinity;
+
+    for (var attempt = 0; attempt < 28; attempt++) {
+      final nameLines =
+          _wrapToolNameTwoLines(toolName, nameFontSize, textMax);
+      final namePainters = <TextPainter>[
+        for (final line in nameLines)
+          TextPainter(
+            text: TextSpan(
+              text: line,
+              style: _binLabelTextStyle(nameFontSize),
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+          )..layout(maxWidth: textMax),
+      ];
+      final lbhPainter = TextPainter(
         text: TextSpan(text: lbhLine, style: _binLabelTextStyle(fieldFontSize)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout(maxWidth: textMax);
-      tlPainter = TextPainter(
+      final tlPainter = TextPainter(
         text: TextSpan(text: tlLine, style: _binLabelTextStyle(fieldFontSize)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout(maxWidth: textMax);
-      final fieldsOk = lbhPainter.width <= textMax + 0.5 &&
-          tlPainter.width <= textMax + 0.5;
-      if (fieldsOk || fieldFontSize <= fieldFontMin + 0.05) break;
-      fieldFontSize = math.max(fieldFontMin, fieldFontSize * 0.92);
-    }
 
-    final fieldsH = lbhPainter.height + lineGap + tlPainter.height;
-    final nameAvailH =
-        math.max(8.0, imageHeight - 2 * edgePad - fieldsH - lineGap);
+      painters = [...namePainters, lbhPainter, tlPainter];
+      inks = [
+        for (final p in painters) await _inkRows(p),
+      ];
+      final gaps = painters.length - 1;
+      textBlockH = inks.fold<double>(0, (sum, r) => sum + (r.$2 - r.$1)) +
+          gaps * lineGap;
 
-    var nameFontSize = nameFontMax;
-    late TextPainter namePainter;
-    for (var attempt = 0; attempt < 24; attempt++) {
-      final nameLines =
-          _wrapToolNameTwoLines(toolName, nameFontSize, textMax);
-      namePainter = TextPainter(
-        text: TextSpan(
-          children: [
-            for (var i = 0; i < nameLines.length; i++)
-              TextSpan(
-                text: i == 0 ? nameLines[i] : '\n${nameLines[i]}',
-                style: _binLabelTextStyle(nameFontSize),
-              ),
-          ],
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: nameLines.length,
-      )..layout(maxWidth: textMax);
-      final widthOk = namePainter.width <= textMax + 0.5;
-      final heightOk = namePainter.height <= nameAvailH + 0.5;
+      final widthOk = painters.every((p) => p.width <= textMax + 0.5);
+      final heightOk = textBlockH <= maxInkBlock + 0.5;
       if (widthOk && heightOk) break;
-      if (nameFontSize <= nameFontMin + 0.05) break;
-      nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
+
+      // Prefer shrinking the name first; then fields if still too wide/tall.
+      if (nameFontSize > nameFontMin + 0.05 &&
+          (!widthOk || textBlockH > maxInkBlock)) {
+        nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
+        continue;
+      }
+      if (fieldFontSize > fieldFontMin + 0.05) {
+        fieldFontSize = math.max(fieldFontMin, fieldFontSize * 0.92);
+        continue;
+      }
+      break;
     }
 
-    final textBlockH =
-        namePainter.height + lineGap + fieldsH;
     final textTop = ((imageHeight - textBlockH) / 2)
         .clamp(edgePad, imageHeight.toDouble())
         .roundToDouble();
@@ -872,11 +880,11 @@ class LabelPrintService {
       rightPad: rightMargin,
       paint: (canvas) {
         var y = textTop;
-        namePainter.paint(canvas, Offset(leftMargin, y));
-        y += namePainter.height + lineGap;
-        lbhPainter.paint(canvas, Offset(leftMargin, y));
-        y += lbhPainter.height + lineGap;
-        tlPainter.paint(canvas, Offset(leftMargin, y));
+        for (var i = 0; i < painters.length; i++) {
+          // Offset by ink top so each line's glyphs share the same stack rhythm.
+          painters[i].paint(canvas, Offset(leftMargin, y - inks[i].$1));
+          y += inks[i].$2 - inks[i].$1 + lineGap;
+        }
         _paintQr(
           canvas,
           qrImage: qrImage,
