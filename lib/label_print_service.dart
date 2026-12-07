@@ -904,21 +904,41 @@ class LabelPrintService {
     }
 
     // Pin *ink* to the QR: first glyph top = QR top, last glyph bottom =
-    // QR bottom. Line-box heights include empty ascent/descent, so aligning
-    // by TextPainter.height still looks short or overshoots; use ink rows.
-    // Gaps divide leftover exactly — never re-apply minGapFloor here (that
-    // pushed TL below the QR when leftover was near zero).
+    // QR bottom. Brand→TL gaps stay equal; name→Brand gets a slight bump.
+    // Never re-apply minGapFloor while painting (that pushed TL below the QR).
     final allPainters = [...namePainters, ...metaPainters];
+    final nameCount = namePainters.length;
+    final metaCount = metaPainters.length;
     final inks = <(double, double)>[
       for (final p in allPainters) await _inkRows(p),
     ];
-    final inkHeights = [
-      for (final ink in inks) ink.$2 - ink.$1,
-    ];
-    final totalInk = inkHeights.fold<double>(0, (a, b) => a + b);
-    final gaps = math.max(0, allPainters.length - 1);
+    final totalInk = inks.fold<double>(0, (a, ink) => a + (ink.$2 - ink.$1));
+    final gapCount = math.max(0, allPainters.length - 1);
     final leftover = (qrSize - totalInk).clamp(0.0, qrSize.toDouble());
-    final gapSize = gaps == 0 ? 0.0 : leftover / gaps;
+
+    // Per-gap sizes: equal base across all slots, plus extra after the name.
+    final gapSizes = List<double>.filled(gapCount, 0.0);
+    if (gapCount > 0) {
+      final nameToMetaIndex = nameCount > 0 && metaCount > 0 ? nameCount - 1 : -1;
+      var nameExtra = 0.0;
+      if (nameToMetaIndex >= 0) {
+        nameExtra = math.min(
+          leftover * 0.28,
+          math.max(minGapFloor, imageHeight * 0.045),
+        );
+        // Keep Brand→TL from collapsing if leftover is tight.
+        if (leftover - nameExtra < gapCount * 1.0) {
+          nameExtra = math.max(0.0, leftover - gapCount * 1.0);
+        }
+      }
+      final base = (leftover - nameExtra) / gapCount;
+      for (var i = 0; i < gapCount; i++) {
+        gapSizes[i] = base;
+      }
+      if (nameToMetaIndex >= 0) {
+        gapSizes[nameToMetaIndex] = base + nameExtra;
+      }
+    }
 
     return _canvasLabelToPng(
       imageWidth: imageWidth,
@@ -933,7 +953,7 @@ class LabelPrintService {
           final paintY = inkY - inkTop;
           allPainters[i].paint(canvas, Offset(leftMargin, paintY));
           inkY += inkBottom - inkTop;
-          if (i < allPainters.length - 1) inkY += gapSize;
+          if (i < gapCount) inkY += gapSizes[i];
         }
         _paintQr(
           canvas,
