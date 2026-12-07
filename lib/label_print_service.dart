@@ -817,8 +817,8 @@ class LabelPrintService {
     // on the tape (overflow was crushing Model→LBH spacing).
     final nameFontMax = math.max(18.0, imageHeight * 0.26);
     final nameFontMin = math.max(11.0, imageHeight * 0.14);
-    final fieldFontMax = math.max(12.0, imageHeight * 0.135);
-    final fieldFontMin = math.max(10.0, imageHeight * 0.10);
+    final fieldFontMax = math.max(13.0, imageHeight * 0.15);
+    final fieldFontMin = math.max(10.0, imageHeight * 0.11);
     final maxBlock = imageHeight - 2 * edgePad;
 
     // Even gaps: name lines tight; clear step into meta; equal meta gaps.
