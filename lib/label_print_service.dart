@@ -812,42 +812,47 @@ class LabelPrintService {
     final qrX = (imageWidth - rightMargin - qrSize).toDouble();
     final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
-    // Brand/model/LBH/TL stay fixed field size. Name matches bin-label sizing:
-    // wrap with max pack on line 1, shrink until the column fits.
-    final fieldFontSize = math.max(14.0, imageHeight * 0.16);
-    final nameFontMax = math.max(18.0, imageHeight * 0.28);
+    // Name matches bin-label sizing. Meta (brand/model/LBH/TL) share one field
+    // size and equal gaps; shrink name first, then field, until the column fits
+    // on the tape (overflow was crushing Model→LBH spacing).
+    final nameFontMax = math.max(18.0, imageHeight * 0.26);
     final nameFontMin = math.max(11.0, imageHeight * 0.14);
+    final fieldFontMax = math.max(12.0, imageHeight * 0.135);
+    final fieldFontMin = math.max(10.0, imageHeight * 0.10);
     final maxBlock = imageHeight - 2 * edgePad;
 
-    String fitFieldLine(String line) {
-      if (_measureLabelLine(line, fieldFontSize) <= textMax) return line;
-      var t = line;
-      while (t.length > 1 &&
-          _measureLabelLine('$t…', fieldFontSize) > textMax) {
-        t = t.substring(0, t.length - 1);
-      }
-      return '$t…';
-    }
-
-    final metaLines = <String>[
-      if (brandLine != null) fitFieldLine(brandLine),
-      if (modelLine != null) fitFieldLine(modelLine),
-      lbhLine,
-      tlLine,
-    ];
-
-    // Even gaps: name lines tight; then a clear step into meta; equal meta gaps.
+    // Even gaps: name lines tight; clear step into meta; equal meta gaps.
     final nameLineGap = math.max(2.0, imageHeight * 0.02).roundToDouble();
-    final nameToMetaGap = math.max(8.0, imageHeight * 0.055).roundToDouble();
-    final metaLineGap = math.max(8.0, imageHeight * 0.055).roundToDouble();
+    final nameToMetaGap = math.max(6.0, imageHeight * 0.04).roundToDouble();
+    final metaLineGap = math.max(6.0, imageHeight * 0.04).roundToDouble();
 
     var nameFontSize = nameFontMax;
+    var fieldFontSize = fieldFontMax;
     var nameLines = <String>[toolName.trim()];
     late List<TextPainter> namePainters;
     late List<TextPainter> metaPainters;
-    var columnHeight = double.infinity;
 
-    for (var attempt = 0; attempt < 24; attempt++) {
+    List<String> buildMetaLines(double fieldSize) {
+      String fitFieldLine(String line) {
+        if (_measureLabelLine(line, fieldSize) <= textMax) return line;
+        var t = line;
+        while (t.length > 1 &&
+            _measureLabelLine('$t…', fieldSize) > textMax) {
+          t = t.substring(0, t.length - 1);
+        }
+        return '$t…';
+      }
+
+      return [
+        if (brandLine != null) fitFieldLine(brandLine),
+        if (modelLine != null) fitFieldLine(modelLine),
+        lbhLine,
+        tlLine,
+      ];
+    }
+
+    for (var attempt = 0; attempt < 32; attempt++) {
+      final metaLines = buildMetaLines(fieldFontSize);
       nameLines = _wrapToolNameTwoLines(toolName, nameFontSize, textMax);
       namePainters = [
         for (final line in nameLines)
@@ -884,17 +889,24 @@ class LabelPrintService {
           if (i < metaPainters.length - 1) h += metaLineGap;
         }
       }
-      columnHeight = h;
 
       final maxW = [
         ...namePainters.map((p) => p.width),
         ...metaPainters.map((p) => p.width),
       ].fold<double>(0, math.max);
       final widthOk = maxW <= textMax + 0.5;
-      final heightOk = columnHeight <= maxBlock + 0.5;
+      final heightOk = h <= maxBlock + 0.5;
       if (widthOk && heightOk) break;
-      if (nameFontSize <= nameFontMin + 0.05) break;
-      nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
+
+      if (nameFontSize > nameFontMin + 0.05) {
+        nameFontSize = math.max(nameFontMin, nameFontSize * 0.92);
+        continue;
+      }
+      if (fieldFontSize > fieldFontMin + 0.05) {
+        fieldFontSize = math.max(fieldFontMin, fieldFontSize * 0.94);
+        continue;
+      }
+      break;
     }
 
     // Top-left like bin labels (QR stays vertically centered).
