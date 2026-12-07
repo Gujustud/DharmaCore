@@ -904,20 +904,22 @@ class LabelPrintService {
     }
 
     // Pin first name ink to QR top and last meta ink to QR bottom.
-    // Brand→TL use equal *layout* steps (same baseline rhythm) — ink-to-ink
-    // gaps look uneven when a line has descenders (e.g. "y" in Harvey).
-    // Name→Brand gets a slightly larger visual gap than that meta step.
+    // Brand→TL: equal *ink-to-ink* gaps (white space between glyphs). Equal
+    // baselines look uneven when one line has a descender (Harvey's "y").
+    // Name→Brand gets a modest extra bump above that meta gap.
     final allPainters = [...namePainters, ...metaPainters];
     final nameCount = namePainters.length;
     final metaCount = metaPainters.length;
     final inks = <(double, double)>[
       for (final p in allPainters) await _inkRows(p),
     ];
+    final inkHeights = [
+      for (final ink in inks) ink.$2 - ink.$1,
+    ];
     final qrBottom = qrY + qrSize;
     final paintYs = List<double>.filled(allPainters.length, 0.0);
 
-    // Name block: first glyph top on the QR top; wrapped name lines share
-    // one stride (same font size → equal layout tops).
+    // Name block: first glyph top on the QR top.
     if (nameCount > 0) {
       paintYs[0] = qrY - inks[0].$1;
       if (nameCount > 1) {
@@ -931,38 +933,34 @@ class LabelPrintService {
         ? qrY
         : paintYs[nameCount - 1] + inks[nameCount - 1].$2;
 
-    if (metaCount == 1) {
-      paintYs[nameCount] = qrBottom - inks[nameCount].$2;
-    } else if (metaCount > 1) {
-      // Equal paintY step ⇒ equal baselines for the shared meta style.
-      // Keep name→Brand only *slightly* larger than meta leading so Brand→TL
-      // gets enough stride (a big name gap was crushing Model under Harvey's y).
-      final inkTop0 = inks[nameCount].$1;
-      final inkBottomLast = inks[nameCount + metaCount - 1].$2;
-      final yLast = qrBottom - inkBottomLast;
+    if (metaCount >= 1) {
+      final metaInkSum = inkHeights
+          .skip(nameCount)
+          .fold<double>(0, (a, b) => a + b);
       final available = qrBottom - nameInkBottom;
-      // Modest name bump — most of [available] goes to even meta leading.
+      final metaGapSlots = math.max(0, metaCount - 1);
+      // Modest name→Brand bump; Brand→TL share the rest as equal ink gaps.
       var nameToMeta = math.min(
         math.max(minGapFloor * 1.8, imageHeight * 0.055),
         available * 0.18,
       );
-      var y0 = nameInkBottom + nameToMeta - inkTop0;
-      if (yLast <= y0 + (metaCount - 1)) {
-        // Not enough room for the bump — fall back to equal split.
-        nameToMeta = math.max(0.0, available * 0.12);
-        y0 = nameInkBottom + nameToMeta - inkTop0;
+      var remaining = available - metaInkSum - nameToMeta;
+      if (remaining < metaGapSlots * 1.0) {
+        nameToMeta = math.max(
+          0.0,
+          available - metaInkSum - metaGapSlots * 1.0,
+        );
+        remaining = available - metaInkSum - nameToMeta;
       }
-      if (yLast <= y0) {
-        final packStep = metaPainters[0].height;
-        for (var i = 0; i < metaCount; i++) {
-          paintYs[nameCount + i] =
-              yLast - (metaCount - 1 - i) * packStep;
-        }
-      } else {
-        final step = (yLast - y0) / (metaCount - 1);
-        for (var i = 0; i < metaCount; i++) {
-          paintYs[nameCount + i] = y0 + i * step;
-        }
+      final metaGap =
+          metaGapSlots == 0 ? 0.0 : remaining / metaGapSlots;
+
+      var inkY = nameInkBottom + nameToMeta;
+      for (var i = 0; i < metaCount; i++) {
+        final idx = nameCount + i;
+        paintYs[idx] = inkY - inks[idx].$1;
+        inkY += inkHeights[idx];
+        if (i < metaGapSlots) inkY += metaGap;
       }
     }
 
