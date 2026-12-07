@@ -272,7 +272,7 @@ class LabelPrintService {
 
     String? best1;
     String? best2;
-    var bestScore = -1.0;
+    var bestW1 = -1.0;
     for (final i in breakAt) {
       final a = trimmed.substring(0, i).trim();
       var b = trimmed.substring(i).trim();
@@ -287,19 +287,10 @@ class LabelPrintService {
         b = '$b…';
         if (_measureLabelLine(b, fontSize) > maxWidth) continue;
       }
-      // Prefer packing line 1, but avoid orphan-short line 2 when a
-      // fuller second line still fits (e.g. ".95NR_BALL" vs "BALL").
+      // Pack as much as possible on line 1 (still within textMax / QR gap).
       final w1 = _measureLabelLine(a, fontSize);
-      final w2 = _measureLabelLine(b, fontSize);
-      var score = w1;
-      if (b.length <= 6 && a.length > b.length * 2) {
-        score -= (maxWidth * 0.35);
-      }
-      // Slight bonus when both lines have similar width.
-      final balance = 1.0 - ((w1 - w2).abs() / maxWidth).clamp(0.0, 1.0);
-      score += balance * maxWidth * 0.15;
-      if (score > bestScore) {
-        bestScore = score;
+      if (w1 > bestW1) {
+        bestW1 = w1;
         best1 = a;
         best2 = b;
       }
