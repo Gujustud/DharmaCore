@@ -904,13 +904,13 @@ class LabelPrintService {
     }
 
     // Pin text to QR: name top = QR top, last line bottom = QR bottom.
+    // Gaps must divide leftover exactly — never force a floor here or the
+    // last line drops below the QR (that was the misalignment).
     final allPainters = [...namePainters, ...metaPainters];
     final linesH = allPainters.fold<double>(0, (a, p) => a + p.height);
     final gaps = math.max(0, allPainters.length - 1);
-    final leftover = qrSize - linesH;
-    final gapSize = gaps == 0
-        ? 0.0
-        : math.max(minGapFloor, leftover / gaps);
+    final leftover = (qrSize - linesH).clamp(0.0, qrSize.toDouble());
+    final gapSize = gaps == 0 ? 0.0 : leftover / gaps;
 
     return _canvasLabelToPng(
       imageWidth: imageWidth,
