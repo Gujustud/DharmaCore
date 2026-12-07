@@ -819,12 +819,9 @@ class LabelPrintService {
     final nameFontMin = math.max(11.0, imageHeight * 0.14);
     final fieldFontMax = math.max(13.0, imageHeight * 0.15);
     final fieldFontMin = math.max(10.0, imageHeight * 0.11);
-    final maxBlock = imageHeight - 2 * edgePad;
-
-    // Even gaps: name lines tight; clear step into meta; equal meta gaps.
-    final nameLineGap = math.max(2.0, imageHeight * 0.02).roundToDouble();
-    final nameToMetaGap = math.max(6.0, imageHeight * 0.04).roundToDouble();
-    final metaLineGap = math.max(6.0, imageHeight * 0.04).roundToDouble();
+    // Fit within the QR’s vertical span so we can pin text top/bottom to it.
+    final maxBlock = qrSize.toDouble();
+    final minGapFloor = math.max(4.0, imageHeight * 0.025).roundToDouble();
 
     var nameFontSize = nameFontMax;
     var fieldFontSize = fieldFontMax;
@@ -877,18 +874,13 @@ class LabelPrintService {
           )..layout(maxWidth: textMax),
       ];
 
-      var h = 0.0;
-      for (var i = 0; i < namePainters.length; i++) {
-        h += namePainters[i].height;
-        if (i < namePainters.length - 1) h += nameLineGap;
-      }
-      if (metaPainters.isNotEmpty) {
-        h += nameToMetaGap;
-        for (var i = 0; i < metaPainters.length; i++) {
-          h += metaPainters[i].height;
-          if (i < metaPainters.length - 1) h += metaLineGap;
-        }
-      }
+      // Heights only — gaps are stretched later to match QR top/bottom.
+      final linesH = [
+        ...namePainters.map((p) => p.height),
+        ...metaPainters.map((p) => p.height),
+      ].fold<double>(0, (a, b) => a + b);
+      final gaps = math.max(0, namePainters.length + metaPainters.length - 1);
+      final h = linesH + gaps * minGapFloor;
 
       final maxW = [
         ...namePainters.map((p) => p.width),
@@ -909,27 +901,25 @@ class LabelPrintService {
       break;
     }
 
-    // Top-left like bin labels (QR stays vertically centered).
-    final textTop = edgePad;
+    // Pin text to QR: name top = QR top, last line bottom = QR bottom.
+    final allPainters = [...namePainters, ...metaPainters];
+    final linesH = allPainters.fold<double>(0, (a, p) => a + p.height);
+    final gaps = math.max(0, allPainters.length - 1);
+    final leftover = qrSize - linesH;
+    final gapSize = gaps == 0
+        ? 0.0
+        : math.max(minGapFloor, leftover / gaps);
 
     return _canvasLabelToPng(
       imageWidth: imageWidth,
       imageHeight: imageHeight,
       rightPad: rightMargin,
       paint: (canvas) {
-        var y = textTop;
-        for (var i = 0; i < namePainters.length; i++) {
-          namePainters[i].paint(canvas, Offset(leftMargin, y));
-          y += namePainters[i].height;
-          if (i < namePainters.length - 1) y += nameLineGap;
-        }
-        if (metaPainters.isNotEmpty) {
-          y += nameToMetaGap;
-          for (var i = 0; i < metaPainters.length; i++) {
-            metaPainters[i].paint(canvas, Offset(leftMargin, y));
-            y += metaPainters[i].height;
-            if (i < metaPainters.length - 1) y += metaLineGap;
-          }
+        var y = qrY;
+        for (var i = 0; i < allPainters.length; i++) {
+          allPainters[i].paint(canvas, Offset(leftMargin, y));
+          y += allPainters[i].height;
+          if (i < allPainters.length - 1) y += gapSize;
         }
         _paintQr(
           canvas,
