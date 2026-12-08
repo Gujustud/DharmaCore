@@ -4723,76 +4723,128 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     if (chosen != null) await _printLabelForBin(chosen);
   }
 
-  /// Optional LBH/TL fill, then print 18mm holder-tag sticker.
-  /// Prefills from the last saved values; print persists them on the tool.
+  /// Optional print-only name + LBH/TL, then print 18mm holder-tag sticker.
+  /// Name edits are for this print only (not saved). LBH/TL persist on the tool.
   Future<void> _showPrintToolTagDialog() async {
     if (widget.tool == null) return;
+    final originalName = widget.tool!.toolName;
+    final nameController = TextEditingController(text: originalName);
     final lbhController = TextEditingController(text: _tagLbh ?? '');
     final tlController = TextEditingController(text: _tagTl ?? '');
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Print tool tag'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.tool!.toolName,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Leave LBH / TL blank to print empty lines for sharpie. '
-              'Values are saved on the tool for the next reprint.',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: lbhController,
-              decoration: const InputDecoration(
-                labelText: 'LBH (length below holder)',
-                border: OutlineInputBorder(),
-                isDense: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final nameChanged =
+                nameController.text.trim() != originalName.trim();
+            final warnColor = Theme.of(context).colorScheme.error;
+            return AlertDialog(
+              title: const Text('Print tool tag'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: nameController,
+                    onChanged: (_) => setDialogState(() {}),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: nameChanged ? warnColor : null,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Name on tag (this print only)',
+                      labelStyle: nameChanged
+                          ? TextStyle(color: warnColor)
+                          : null,
+                      helperText: nameChanged
+                          ? 'Edited — does not rename the tool in inventory'
+                          : null,
+                      helperStyle: nameChanged
+                          ? TextStyle(color: warnColor, fontSize: 12)
+                          : null,
+                      border: const OutlineInputBorder(),
+                      enabledBorder: nameChanged
+                          ? OutlineInputBorder(
+                              borderSide: BorderSide(color: warnColor),
+                            )
+                          : null,
+                      focusedBorder: nameChanged
+                          ? OutlineInputBorder(
+                              borderSide:
+                                  BorderSide(color: warnColor, width: 2),
+                            )
+                          : null,
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Leave LBH / TL blank to print empty lines for sharpie. '
+                    'LBH/TL are saved on the tool for the next reprint.',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: lbhController,
+                    decoration: const InputDecoration(
+                      labelText: 'LBH (length below holder)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    textCapitalization: TextCapitalization.characters,
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: tlController,
+                    decoration: const InputDecoration(
+                      labelText: 'TL',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    textCapitalization: TextCapitalization.characters,
+                  ),
+                ],
               ),
-              textCapitalization: TextCapitalization.characters,
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: tlController,
-              decoration: const InputDecoration(
-                labelText: 'TL',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              textCapitalization: TextCapitalization.characters,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Print'),
-          ),
-        ],
-      ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Print'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
+    final printName = nameController.text.trim();
     final lbh = lbhController.text.trim();
     final tl = tlController.text.trim();
+    nameController.dispose();
     lbhController.dispose();
     tlController.dispose();
     if (confirmed != true || !mounted) return;
-    await _printToolTag(lbh: lbh, tl: tl);
+    await _printToolTag(
+      printName: printName.isEmpty ? originalName : printName,
+      lbh: lbh,
+      tl: tl,
+    );
   }
 
-  Future<void> _printToolTag({String? lbh, String? tl}) async {
+  Future<void> _printToolTag({
+    String? printName,
+    String? lbh,
+    String? tl,
+  }) async {
     if (widget.tool == null) return;
 
     final tool = widget.tool!;
+    final trimmedPrint = (printName ?? '').trim();
+    final tagName = trimmedPrint.isEmpty ? tool.toolName : trimmedPrint;
     final brand = (_selectedBrandName ?? tool.brand)?.trim();
     final model = _modelNumberController.text.trim().isNotEmpty
         ? _modelNumberController.text.trim()
@@ -4858,7 +4910,7 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
       }
 
       await LabelPrintService.printToolTagLabel(
-        toolName: tool.toolName,
+        toolName: tagName,
         toolId: tool.id,
         lbh: lbhVal.isEmpty ? null : lbhVal,
         tl: tlVal.isEmpty ? null : tlVal,
