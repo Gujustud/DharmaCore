@@ -81,7 +81,7 @@ class LabelPrintService {
   static const double targetLabelLengthMm = 70;
 
   /// Max along-tape length for 18mm tool-tag stickers (physical tag limit).
-  static const double targetToolTagLengthMm = 65;
+  static const double targetToolTagLengthMm = 69;
 
   /// Trim trailing blank tape: keep ink + [rightPad] px only.
   static img.Image _cropLabelToContent(img.Image image, {int rightPad = 16}) {
