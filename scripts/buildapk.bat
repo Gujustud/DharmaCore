@@ -29,9 +29,28 @@ if errorlevel 1 (
   exit /b 1
 )
 
+set "APK_SRC=%REPO_ROOT%\build\app\outputs\flutter-apk\app-release.apk"
+set "APK_OUT_DIR=G:\My Drive"
+for /f %%H in ('git rev-parse --short=7 HEAD') do set "SHORT_HASH=%%H"
+set "APK_DEST=%APK_OUT_DIR%\cribhub-%SHORT_HASH%.apk"
+
 echo.
 echo Build complete:
-echo   build\app\outputs\flutter-apk\app-release.apk
+echo   %APK_SRC%
+echo.
+
+if not exist "%APK_OUT_DIR%\" (
+  echo WARNING: "%APK_OUT_DIR%" not found — skipped Drive copy ^(is Google Drive mounted?^).
+) else (
+  echo === Copying APK to Google Drive ===
+  copy /Y "%APK_SRC%" "%APK_DEST%" >nul
+  if errorlevel 1 (
+    echo WARNING: Failed to copy APK to "%APK_DEST%"
+  ) else (
+    echo   %APK_DEST%
+  )
+)
+
 echo.
 echo For live shop tablet builds use: .\scripts\buildapk_shop.bat
 
