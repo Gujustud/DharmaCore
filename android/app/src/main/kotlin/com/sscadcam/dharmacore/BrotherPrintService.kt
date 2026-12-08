@@ -217,11 +217,13 @@ class BrotherPrintService : Service() {
                 bitmap.width == targetTapeDots -> PrinterInfo.PrintMode.ORIGINAL
                 else -> PrinterInfo.PrintMode.FIT_TO_PAPER
             }
-            // Half-cut between copies keeps one continuous strip; full cut at end.
+            // Half-cut: P910 only. P710/P715 get a full cut (no half-cut support
+            // we want to use — Flutter may still pass halfCut=true for tool tags).
+            val effectiveHalfCut = halfCut && !isP710Family
             info.numberOfCopies = copies
             info.isAutoCut = true
             info.isCutAtEnd = true
-            info.isHalfCut = halfCut
+            info.isHalfCut = effectiveHalfCut
             info.isLabelEndCut = true
             info.isSpecialTape = false
             val labelOrdinal = if (useW12) LabelInfo.PT.W12.ordinal else LabelInfo.PT.W18.ordinal
@@ -246,7 +248,7 @@ class BrotherPrintService : Service() {
                 labelInfo.labelNameIndex = labelOrdinal
                 labelInfo.isAutoCut = true
                 labelInfo.isEndCut = true
-                labelInfo.isHalfCut = halfCut
+                labelInfo.isHalfCut = effectiveHalfCut
                 labelInfo.isSpecialTape = false
                 printer.setLabelInfo(labelInfo)
             } catch (e: Exception) {

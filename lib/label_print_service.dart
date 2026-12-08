@@ -80,8 +80,8 @@ class LabelPrintService {
   /// does not crop, and short names keep tablet-matching type size.
   static const double targetLabelLengthMm = 70;
 
-  /// Max along-tape length for 18mm tool-tag stickers (physical tag limit).
-  static const double targetToolTagLengthMm = 69;
+  /// Along-tape length for 18mm tool-tag stickers (matches [targetLabelLengthMm]).
+  static const double targetToolTagLengthMm = 70;
 
   /// Trim trailing blank tape: keep ink + [rightPad] px only.
   static img.Image _cropLabelToContent(img.Image image, {int rightPad = 16}) {
@@ -1010,6 +1010,8 @@ class LabelPrintService {
       jobName: 'tool-tag',
       tapeHeightMm: tapeHeightMm18,
       lengthMm: targetToolTagLengthMm,
+      // P910: half-cut. BrotherPrintService clears this on P710/P715.
+      halfCut: true,
     );
   }
 
