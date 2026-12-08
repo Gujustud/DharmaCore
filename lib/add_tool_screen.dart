@@ -4281,8 +4281,8 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
                 onPressed: _showPrintToolTagDialog,
                 icon: const Icon(Icons.label_outline),
                 tooltip: kIsWeb
-                    ? 'Print tool tag (system print → PT-P910BT, 18mm)'
-                    : 'Print tool tag (18mm tape)',
+                    ? 'Print tool tag (system print → PT-P910BT)'
+                    : 'Print tool tag',
               ),
           ],
         ],
@@ -4732,7 +4732,7 @@ class _AddToolScreenState extends State<AddToolScreen> with AutoOpenDrawerMixin 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Print tool tag (18mm)'),
+        title: const Text('Print tool tag'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
