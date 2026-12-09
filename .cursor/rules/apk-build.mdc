@@ -1,0 +1,22 @@
+---
+description: DharmaCore shop APK — always paste full Windows build commands
+alwaysApply: true
+---
+
+# Shop APK build (phone / tablet)
+
+Whenever a change needs a new shop APK (Android print, labels, Brother, inventory UI on device, etc.), ALWAYS paste the full Windows build block below in the same reply — do not wait for the user to ask. Never say "build a fresh APK", "rebuild the APK", or "install from Drive" without the commands.
+
+## Full build block (Windows laptop)
+
+```
+cd c:\cribhub
+git pull
+.\scripts\buildapk_shop.bat
+```
+
+That script stamps About/git info, builds the release APK against https://dharmacore.sscadcam.com/, and copies it to:
+
+`G:\My Drive\dharmacore-shop-<short-hash>.apk`
+
+Name the expected commit hash (short) when a specific commit was just pushed. Remind them to confirm About → Commit matches before installing.
