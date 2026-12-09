@@ -192,20 +192,23 @@ class LabelPrintService {
     Canvas canvas, {
     required QrImage qrImage,
     required int moduleCount,
-    required int modulePx,
+    required double modulePx,
     required double originX,
     required double originY,
   }) {
-    final paint = Paint()..color = const Color(0xFF000000);
+    // isAntiAlias off + edge-aligned rects: no gray seams after B/W harden.
+    final paint = Paint()
+      ..color = const Color(0xFF000000)
+      ..isAntiAlias = false;
     for (var row = 0; row < moduleCount; row++) {
       for (var col = 0; col < moduleCount; col++) {
         if (!qrImage.isDark(row, col)) continue;
         canvas.drawRect(
-          Rect.fromLTWH(
+          Rect.fromLTRB(
             originX + col * modulePx,
             originY + row * modulePx,
-            modulePx.toDouble(),
-            modulePx.toDouble(),
+            originX + (col + 1) * modulePx,
+            originY + (row + 1) * modulePx,
           ),
           paint,
         );
@@ -419,7 +422,7 @@ class LabelPrintService {
           canvas,
           qrImage: qrImage,
           moduleCount: qrModuleCount,
-          modulePx: qrModulePixel,
+          modulePx: qrModulePixel.toDouble(),
           originX: qrX,
           originY: qrY,
         );
@@ -806,10 +809,12 @@ class LabelPrintService {
     );
     final qrImage = QrImage(qrCode);
     final qrModuleCount = qrImage.moduleCount;
-    final qrModulePixel = (qrMaxSide / qrModuleCount).floor().clamp(1, 40);
-    final qrSize = qrModuleCount * qrModulePixel;
+    // Always fill ~90% of tape height. Integer module px used to drop a full
+    // pixel when the payload gained modules, shrinking QR + pinned text.
+    final qrSize = qrMaxSide.toDouble();
+    final qrModulePixel = qrSize / qrModuleCount;
     final qrY = (imageHeight - qrSize) / 2;
-    final qrX = (imageWidth - rightMargin - qrSize).toDouble();
+    final qrX = imageWidth - rightMargin - qrSize;
     final textMax = math.max(40.0, qrX - minGap - leftMargin);
 
     // Name matches bin-label sizing. Meta (brand/model/LBH/TL) share one field
@@ -820,7 +825,7 @@ class LabelPrintService {
     final fieldFontMax = math.max(13.0, imageHeight * 0.15);
     final fieldFontMin = math.max(10.0, imageHeight * 0.11);
     // Fit within the QR’s vertical span so we can pin text top/bottom to it.
-    final maxBlock = qrSize.toDouble();
+    final maxBlock = qrSize;
     final minGapFloor = math.max(4.0, imageHeight * 0.025).roundToDouble();
 
     var nameFontSize = nameFontMax;
@@ -1136,7 +1141,7 @@ class LabelPrintService {
           canvas,
           qrImage: qrImage,
           moduleCount: qrModuleCount,
-          modulePx: qrModulePixel,
+          modulePx: qrModulePixel.toDouble(),
           originX: leftMargin + textCol + gap,
           originY: qrY,
         );
