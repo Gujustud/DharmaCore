@@ -19,11 +19,49 @@ class JobSearchField extends StatelessWidget {
     this.noneOptionLabel = '— None —',
   });
 
-  static String labelFor(dynamic job) {
+  static String jobNumberOf(dynamic job) {
     final data = job.data as Map<String, dynamic>? ?? {};
     final jn = '${data['job_number'] ?? ''}'.trim();
     if (jn.isNotEmpty) return jn;
     return job.id.toString();
+  }
+
+  static String? customerNameOf(dynamic job) {
+    try {
+      final expand = job.expand;
+      if (expand != null && expand['customer'] != null) {
+        final raw = expand['customer'];
+        final first = raw is List
+            ? (raw.isNotEmpty ? raw.first : null)
+            : raw;
+        if (first != null) {
+          Map<String, dynamic>? cData;
+          try {
+            cData = first.data as Map<String, dynamic>?;
+          } catch (_) {
+            if (first is Map<String, dynamic>) cData = first;
+          }
+          if (cData != null) {
+            final company = '${cData['company'] ?? ''}'.trim();
+            if (company.isNotEmpty) return company;
+            final name =
+                '${cData['name'] ?? cData['company_name'] ?? ''}'.trim();
+            if (name.isNotEmpty) return name;
+          }
+        }
+      }
+    } catch (_) {}
+    final data = job.data as Map<String, dynamic>? ?? {};
+    final snap = '${data['customer_name'] ?? ''}'.trim();
+    return snap.isEmpty ? null : snap;
+  }
+
+  /// "job number - customer" when a customer is known; otherwise job number.
+  static String labelFor(dynamic job) {
+    final jn = jobNumberOf(job);
+    final customer = customerNameOf(job);
+    if (customer == null || customer.isEmpty) return jn;
+    return '$jn - $customer';
   }
 
   /// MMDDYYYY job numbers → chronological key (same idea as Jobs screen).
@@ -41,8 +79,8 @@ class JobSearchField extends StatelessWidget {
   static List<dynamic> sortedByJobDateDesc(List<dynamic> source) {
     final copy = List<dynamic>.from(source);
     copy.sort((a, b) {
-      final ka = jobNumberSortKey(labelFor(a));
-      final kb = jobNumberSortKey(labelFor(b));
+      final ka = jobNumberSortKey(jobNumberOf(a));
+      final kb = jobNumberSortKey(jobNumberOf(b));
       if (ka != kb) return kb.compareTo(ka);
       return labelFor(b).compareTo(labelFor(a));
     });

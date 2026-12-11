@@ -28,6 +28,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
   List<PurchaseOrder> _filtered = [];
   PurchaseOrder? _selected;
   bool _creatingNew = false;
+  Map<String, dynamic>? _duplicateSeed;
   bool _loading = true;
 
   bool get _panelOpen => _creatingNew || _selected != null;
@@ -93,6 +94,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
     setState(() {
       _selected = null;
       _creatingNew = false;
+      _duplicateSeed = null;
     });
   }
 
@@ -118,6 +120,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
       setState(() {
         _selected = null;
         _creatingNew = true;
+        _duplicateSeed = null;
       });
       return;
     }
@@ -389,10 +392,21 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
 
   Widget _buildDetailPanel() {
     if (!_panelOpen) return const SizedBox.shrink();
+    final key = _creatingNew
+        ? 'new-${identityHashCode(_duplicateSeed)}'
+        : (_selected?.id ?? 'x');
     return PurchaseOrderDetailScreen(
-      key: ValueKey(_creatingNew ? 'new' : (_selected?.id ?? 'x')),
+      key: ValueKey(key),
       purchaseOrder: _creatingNew ? null : _selected,
+      duplicateSeed: _creatingNew ? _duplicateSeed : null,
       embedded: true,
+      onDuplicate: (seed) {
+        setState(() {
+          _selected = null;
+          _creatingNew = true;
+          _duplicateSeed = seed;
+        });
+      },
       onClosed: () {
         _closePanel();
         _load();

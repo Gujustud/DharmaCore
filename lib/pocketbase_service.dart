@@ -3009,6 +3009,25 @@ class PocketBaseService {
     var next =
         (settings.data['next_purchase_order_number'] as num?)?.toInt() ?? 1001;
     if (next < 1001) next = 1001;
+
+    // Prefer the next number after the highest existing PO (e.g. 3050 → 3051)
+    // so the counter cannot drift behind the shop's 3000-series numbers.
+    try {
+      final existing = await pb.collection('purchase_orders').getFullList(
+        fields: 'id,po_number',
+      );
+      var maxExisting = 0;
+      for (final r in existing) {
+        final raw = '${r.data['po_number'] ?? ''}'.trim();
+        final digits = raw.replaceAll(RegExp(r'\D'), '');
+        final n = int.tryParse(digits) ?? 0;
+        if (n > maxExisting) maxExisting = n;
+      }
+      if (maxExisting + 1 > next) next = maxExisting + 1;
+    } catch (e) {
+      print('Error scanning purchase order numbers: $e');
+    }
+
     final assigned = 'PO$next';
     await pb.collection('app_settings').update(settingsId, body: {
       'next_purchase_order_number': next + 1,

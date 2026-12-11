@@ -18,11 +18,19 @@ class PurchaseOrderDetailScreen extends StatefulWidget {
   final VoidCallback? onClosed;
   final bool embedded;
 
+  /// Prefill when opening a New PO from Duplicate (lines without ids).
+  final Map<String, dynamic>? duplicateSeed;
+
+  /// Embedded list panel: hand seed back so the parent can open New.
+  final ValueChanged<Map<String, dynamic>>? onDuplicate;
+
   const PurchaseOrderDetailScreen({
     super.key,
     this.purchaseOrder,
     this.onClosed,
     this.embedded = false,
+    this.duplicateSeed,
+    this.onDuplicate,
   });
 
   @override
@@ -150,12 +158,17 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
             },
         ];
       } else {
+        final seed = widget.duplicateSeed;
+        if (seed != null) {
+          _applyDuplicateSeed(seed);
+        } else {
+          _dateCtrl.text = formatAppDate(DateTime.now());
+          _lines = [
+            {'description': '', 'quantity': 1, 'sort_order': 0},
+          ];
+        }
         final n = await pb.allocatePurchaseOrderNumber();
         _poNumberCtrl.text = n;
-        _dateCtrl.text = formatAppDate(DateTime.now());
-        _lines = [
-          {'description': '', 'quantity': 1, 'sort_order': 0},
-        ];
       }
 
       if (!mounted) return;
@@ -326,6 +339,89 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
       return JobSearchField.labelFor(j);
     } catch (_) {
       return '';
+    }
+  }
+
+  void _applyDuplicateSeed(Map<String, dynamic> seed) {
+    _supplierId = seed['supplierId'] as String?;
+    _jobId = seed['jobId'] as String?;
+    _status = '${seed['status'] ?? 'draft'}';
+    if (_status != 'draft' && _status != 'sent' && _status != 'closed') {
+      _status = 'draft';
+    }
+    _currency = '${seed['currency'] ?? 'CAD'}';
+    _notesCtrl.text = '${seed['notes'] ?? ''}';
+    _shipToCtrl.text = '${seed['shipTo'] ?? ''}';
+    _orderRefCtrl.text = '${seed['orderReference'] ?? ''}';
+    _gstChecked = seed['includeGst'] == true;
+    _pstChecked = seed['includePst'] == true;
+    final deposit = seed['deposit'];
+    if (deposit is num) {
+      _depositChecked = true;
+      _depositCommitted = true;
+      _depositValue = deposit.toDouble();
+      _depositCtrl.text = _moneyFmt.format(_depositValue);
+    } else {
+      _depositChecked = false;
+      _depositCommitted = false;
+      _depositValue = null;
+      _depositCtrl.clear();
+    }
+    _dateCtrl.text = formatAppDate(DateTime.now());
+    final rawLines = seed['lines'];
+    if (rawLines is List && rawLines.isNotEmpty) {
+      _lines = [
+        for (final line in rawLines)
+          if (line is Map)
+            Map<String, dynamic>.from(line)
+              ..remove('id')
+              ..remove('purchase_order'),
+      ];
+    }
+    if (_lines.isEmpty) {
+      _lines = [
+        {'description': '', 'quantity': 1, 'sort_order': 0},
+      ];
+    }
+  }
+
+  Map<String, dynamic> _buildDuplicateSeed() => {
+        'supplierId': _supplierId,
+        'jobId': _jobId,
+        'status': 'draft',
+        'currency': _currency,
+        'notes': _notesCtrl.text.trim(),
+        'shipTo': _shipToCtrl.text.trim(),
+        'orderReference': _orderRefCtrl.text.trim(),
+        'includeGst': _gstChecked,
+        'includePst': _pstChecked,
+        'deposit': _depositAmount(),
+        'lines': [
+          for (final line in _lines)
+            Map<String, dynamic>.from(line)
+              ..remove('id')
+              ..remove('purchase_order'),
+        ],
+      };
+
+  Future<void> _duplicate() async {
+    final seed = _buildDuplicateSeed();
+    if (widget.embedded) {
+      widget.onDuplicate?.call(seed);
+      return;
+    }
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PurchaseOrderDetailScreen(duplicateSeed: seed),
+      ),
+    );
+    if (saved == true && mounted) {
+      if (widget.onClosed != null) {
+        widget.onClosed!();
+      } else {
+        Navigator.pop(context, true);
+      }
     }
   }
 
@@ -907,6 +1003,12 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen>
                   : const Icon(Icons.save),
               label: Text(_saving ? 'Saving…' : 'Save'),
             ),
+            if (!_isNew)
+              OutlinedButton.icon(
+                onPressed: _saving ? null : _duplicate,
+                icon: const Icon(Icons.copy_all),
+                label: const Text('Duplicate'),
+              ),
             OutlinedButton.icon(
               onPressed: _saving ? null : () => _exportPdf(print: true),
               icon: const Icon(Icons.print),
