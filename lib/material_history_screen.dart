@@ -50,6 +50,8 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
   List<dynamic> _historyRecords = [];
   List<MaterialPiece> _pieces = [];
   bool _piecesUnavailable = false;
+  /// Selected on-shelf piece ids for bulk "use for job".
+  final Set<String> _selectedPieceIds = {};
   /// When search matched a lot, highlight that heat/lot in the history panel.
   String? _highlightHeatLot;
   bool _loading = true;
@@ -276,6 +278,7 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
       _historyRecords = [];
       _pieces = [];
       _piecesUnavailable = false;
+      _selectedPieceIds.clear();
     });
     try {
       final pb = PocketBaseService();
@@ -297,6 +300,7 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
         _pieces = pieces;
         _piecesUnavailable = piecesUnavailable;
         _loadingHistory = false;
+        _prunePieceSelection();
       });
     } catch (e) {
       setState(() => _loadingHistory = false);
@@ -313,6 +317,37 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
 
   List<MaterialPiece> get _onShelfPieces =>
       _pieces.where((p) => p.isOnShelf && p.lengthIn > 0).toList();
+
+  List<MaterialPiece> get _selectedOnShelfPieces => _onShelfPieces
+      .where((p) => _selectedPieceIds.contains(p.id))
+      .toList();
+
+  void _prunePieceSelection() {
+    final valid = _onShelfPieces.map((p) => p.id).toSet();
+    _selectedPieceIds.removeWhere((id) => !valid.contains(id));
+  }
+
+  void _togglePieceSelected(String pieceId, bool? selected) {
+    setState(() {
+      if (selected == true) {
+        _selectedPieceIds.add(pieceId);
+      } else {
+        _selectedPieceIds.remove(pieceId);
+      }
+    });
+  }
+
+  void _selectAllOnShelf() {
+    setState(() {
+      _selectedPieceIds
+        ..clear()
+        ..addAll(_onShelfPieces.map((p) => p.id));
+    });
+  }
+
+  void _clearPieceSelection() {
+    setState(() => _selectedPieceIds.clear());
+  }
 
   /// Purchase lines that still have pieces left to receive onto the shelf.
   List<_PurchaseReceiveCandidate> get _purchasesToStock {
@@ -1188,6 +1223,10 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
                   detail: _onHandSummary(),
                   action: _buildAddStockHeaderAction(scheme, selected),
                 ),
+                if (_onShelfPieces.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  _buildPieceSelectionBar(scheme, selected),
+                ],
                 const SizedBox(height: 8),
                 if (_onShelfPieces.isEmpty)
                   Padding(
@@ -1301,6 +1340,78 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
       return Text('No purchase price yet', style: labelStyle);
     }
     return Wrap(spacing: 20, runSpacing: 4, children: facts);
+  }
+
+  Widget _buildPieceSelectionBar(ColorScheme scheme, ShopMaterial material) {
+    final selected = _selectedOnShelfPieces;
+    final onShelf = _onShelfPieces;
+    final allSelected =
+        onShelf.isNotEmpty && selected.length == onShelf.length;
+    final totalIn =
+        selected.fold<double>(0, (sum, p) => sum + p.lengthIn);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: selected.isEmpty
+            ? scheme.surfaceContainerHighest.withValues(alpha: 0.35)
+            : scheme.primaryContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              selected.isEmpty
+                  ? 'Select pieces to use for one job'
+                  : '${selected.length} selected · ${formatInchesValue(totalIn)} in',
+              style: textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          OutlinedButton(
+            onPressed: allSelected ? _clearPieceSelection : _selectAllOnShelf,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              fixedSize: const Size.fromHeight(40),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            child: Text(allSelected ? 'Clear' : 'Select all'),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: selected.isEmpty
+                ? null
+                : () => _useSelectedPiecesForJob(material),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              fixedSize: const Size.fromHeight(40),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+            ),
+            child: const Text('Use for job'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _useSelectedPiecesForJob(ShopMaterial material) async {
+    final pieces = _selectedOnShelfPieces;
+    if (pieces.isEmpty) return;
+    final ok = await showUseSelectedPiecesForJobDialog(
+      context,
+      material: material,
+      pieces: pieces,
+    );
+    if (!ok || _selected == null) return;
+    _clearPieceSelection();
+    await _selectMaterial(_selected!);
+    await _refreshOnShelfIds();
   }
 
   /// Add stock sized to the piece-row actions: left = Cut, right = ⋮.
@@ -1722,14 +1833,20 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
       ],
     );
 
+    final checked = _selectedPieceIds.contains(piece.id);
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
       child: Row(
         children: [
-          SizedBox(width: 84, child: lengthText),
-          const SizedBox(width: 20),
-          Expanded(child: code),
+          Checkbox(
+            value: checked,
+            onChanged: (v) => _togglePieceSelected(piece.id, v),
+          ),
+          SizedBox(width: 72, child: lengthText),
           const SizedBox(width: 12),
+          Expanded(child: code),
+          const SizedBox(width: 8),
           actions,
         ],
       ),

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import 'auth_service.dart';
+import 'job_search_field.dart';
 import 'label_print_service.dart';
 import 'material_form_icons.dart';
 import 'material_size_parse.dart';
@@ -982,6 +983,24 @@ class _CutOutcome {
   final bool printRemnant;
 }
 
+/// Use each selected on-shelf piece in full for one job (no kerf).
+/// Returns true when all cuts completed.
+Future<bool> showUseSelectedPiecesForJobDialog(
+  BuildContext context, {
+  required ShopMaterial material,
+  required List<MaterialPiece> pieces,
+}) async {
+  if (pieces.isEmpty) return false;
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (_) => _UseSelectedPiecesForJobDialog(
+      material: material,
+      pieces: List<MaterialPiece>.from(pieces),
+    ),
+  );
+  return result == true;
+}
+
 /// Returns the updated piece after a cut, or null if cancelled.
 Future<MaterialPiece?> showCutMaterialPieceDialog(
   BuildContext context, {
@@ -1005,6 +1024,226 @@ Future<MaterialPiece?> showCutMaterialPieceDialog(
     );
   }
   return updated;
+}
+
+class _UseSelectedPiecesForJobDialog extends StatefulWidget {
+  const _UseSelectedPiecesForJobDialog({
+    required this.material,
+    required this.pieces,
+  });
+
+  final ShopMaterial material;
+  final List<MaterialPiece> pieces;
+
+  @override
+  State<_UseSelectedPiecesForJobDialog> createState() =>
+      _UseSelectedPiecesForJobDialogState();
+}
+
+class _UseSelectedPiecesForJobDialogState
+    extends State<_UseSelectedPiecesForJobDialog> {
+  List<dynamic> _jobs = const [];
+  var _jobsLoading = true;
+  var _jobsFailed = false;
+  String? _jobId;
+  var _saving = false;
+  String? _progress;
+
+  double get _totalIn =>
+      widget.pieces.fold<double>(0, (sum, p) => sum + p.lengthIn);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadJobs();
+  }
+
+  Future<void> _loadJobs() async {
+    try {
+      final jobs = await PocketBaseService().getOpenJobsForMaterial();
+      if (!mounted) return;
+      setState(() {
+        _jobs = jobs;
+        _jobsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _jobsLoading = false;
+        _jobsFailed = true;
+      });
+    }
+  }
+
+  dynamic get _selectedJob {
+    final id = _jobId;
+    if (id == null) return null;
+    for (final j in _jobs) {
+      if (j.id == id) return j;
+    }
+    return null;
+  }
+
+  Future<void> _submit() async {
+    final job = _selectedJob;
+    if (job == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pick a job first')),
+      );
+      return;
+    }
+    final jobId = job.id as String;
+    final jobRef = JobSearchField.jobNumberOf(job);
+    setState(() {
+      _saving = true;
+      _progress = '0 / ${widget.pieces.length}';
+    });
+
+    final pb = PocketBaseService();
+    var done = 0;
+    try {
+      for (final piece in widget.pieces) {
+        await pb.cutMaterialPiece(
+          pieceId: piece.id,
+          cutLengthIn: piece.lengthIn,
+          quantity: 1,
+          kerfIn: 0,
+          jobId: jobId,
+          jobRef: jobRef,
+          notes: 'Used entire piece for job',
+        );
+        done += 1;
+        if (!mounted) return;
+        setState(() => _progress = '$done / ${widget.pieces.length}');
+      }
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context, true);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            done == 1
+                ? 'Used 1 piece for $jobRef'
+                : 'Used $done pieces for $jobRef',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      setState(() {
+        _saving = false;
+        _progress = null;
+      });
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            done == 0
+                ? 'Could not use pieces: $e'
+                : 'Stopped after $done of ${widget.pieces.length}: $e',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      if (done > 0) Navigator.pop(context, true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final count = widget.pieces.length;
+    final canSubmit = !_saving && _jobId != null && !_jobsLoading;
+
+    return AlertDialog(
+      title: const Text('Use selected for job'),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              materialPieceLabelIdentityLine(widget.material),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              count == 1
+                  ? 'Use the entire ${widget.pieces.first.lengthLabel} piece'
+                  : 'Use entire length on $count pieces '
+                      '(${formatInchesValue(_totalIn)} in total)',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'No saw kerf — each piece is consumed fully.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (_jobsLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              )
+            else
+              JobSearchField(
+                jobs: _jobs,
+                selectedJobId: _jobId,
+                onJobSelected: (id) => setState(() => _jobId = id),
+                noneOptionLabel: '— Pick a job —',
+                decoration: InputDecoration(
+                  labelText: 'Job',
+                  border: const OutlineInputBorder(),
+                  helperText: _jobsFailed
+                      ? 'Couldn’t load jobs — try again'
+                      : null,
+                ),
+              ),
+            if (_progress != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Updating $_progress…',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: canSubmit ? _submit : null,
+          child: _saving
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(count == 1 ? 'Use piece' : 'Use $count pieces'),
+        ),
+      ],
+    );
+  }
 }
 
 class _CutPieceDialog extends StatefulWidget {
