@@ -337,14 +337,6 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
     });
   }
 
-  void _selectAllOnShelf() {
-    setState(() {
-      _selectedPieceIds
-        ..clear()
-        ..addAll(_onShelfPieces.map((p) => p.id));
-    });
-  }
-
   void _clearPieceSelection() {
     setState(() => _selectedPieceIds.clear());
   }
@@ -1221,12 +1213,8 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
                   scheme,
                   title: 'On shelf',
                   detail: _onHandSummary(),
-                  action: _buildAddStockHeaderAction(scheme, selected),
+                  action: _buildOnShelfHeaderActions(scheme, selected),
                 ),
-                if (_onShelfPieces.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  _buildPieceSelectionBar(scheme, selected),
-                ],
                 const SizedBox(height: 8),
                 if (_onShelfPieces.isEmpty)
                   Padding(
@@ -1342,64 +1330,6 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
     return Wrap(spacing: 20, runSpacing: 4, children: facts);
   }
 
-  Widget _buildPieceSelectionBar(ColorScheme scheme, ShopMaterial material) {
-    final selected = _selectedOnShelfPieces;
-    final onShelf = _onShelfPieces;
-    final allSelected =
-        onShelf.isNotEmpty && selected.length == onShelf.length;
-    final totalIn =
-        selected.fold<double>(0, (sum, p) => sum + p.lengthIn);
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(
-        color: selected.isEmpty
-            ? scheme.surfaceContainerHighest.withValues(alpha: 0.35)
-            : scheme.primaryContainer.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              selected.isEmpty
-                  ? 'Select pieces to use for one job'
-                  : '${selected.length} selected · ${formatInchesValue(totalIn)} in',
-              style: textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-          OutlinedButton(
-            onPressed: allSelected ? _clearPieceSelection : _selectAllOnShelf,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 40),
-              fixedSize: const Size.fromHeight(40),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-            ),
-            child: Text(allSelected ? 'Clear' : 'Select all'),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            onPressed: selected.isEmpty
-                ? null
-                : () => _useSelectedPiecesForJob(material),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 40),
-              fixedSize: const Size.fromHeight(40),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-            ),
-            child: const Text('Use for job'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _useSelectedPiecesForJob(ShopMaterial material) async {
     final pieces = _selectedOnShelfPieces;
     if (pieces.isEmpty) return;
@@ -1414,9 +1344,9 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
     await _refreshOnShelfIds();
   }
 
-  /// Add stock sized to the piece-row actions: left = Cut, right = ⋮.
-  /// Width comes from an invisible copy of Cut + print + menu (same widgets).
-  Widget _buildAddStockHeaderAction(
+  /// On-shelf header actions: optional Use for job (when checked) + Add stock.
+  /// Add stock width still matches the Cut + print + ⋮ footprint.
+  Widget _buildOnShelfHeaderActions(
     ColorScheme scheme,
     ShopMaterial selected,
   ) {
@@ -1436,7 +1366,7 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
       ],
     );
 
-    return Padding(
+    final addStock = Padding(
       // Same end inset as piece rows (`fromLTRB(..., 4, ...)`).
       padding: const EdgeInsets.only(right: 4),
       child: Stack(
@@ -1462,6 +1392,33 @@ class _MaterialHistoryScreenState extends State<MaterialHistoryScreen>
           ),
         ],
       ),
+    );
+
+    final selectedCount = _selectedOnShelfPieces.length;
+    if (selectedCount == 0) return addStock;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        OutlinedButton(
+          onPressed: () => _useSelectedPiecesForJob(selected),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            fixedSize: const Size.fromHeight(40),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          child: Text(
+            selectedCount == 1
+                ? 'Use for job'
+                : 'Use for job ($selectedCount)',
+          ),
+        ),
+        const SizedBox(width: 8),
+        addStock,
+      ],
     );
   }
 
