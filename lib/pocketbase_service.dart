@@ -3028,7 +3028,8 @@ class PocketBaseService {
       print('Error scanning purchase order numbers: $e');
     }
 
-    final assigned = 'PO$next';
+    // Shop POs use bare numbers (3050, 3051) — no "PO" prefix in the field.
+    final assigned = '$next';
     await pb.collection('app_settings').update(settingsId, body: {
       'next_purchase_order_number': next + 1,
     });

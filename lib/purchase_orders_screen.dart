@@ -246,7 +246,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen>
             ? 'Total: \$${o.total!.toStringAsFixed(2)} $cur'
             : (cur == 'USD' ? 'USD' : null);
 
-        final refText = 'Ref: $poNumber';
+        final refText = 'PO: $poNumber';
         final hoverBits = <String>[
           supplier,
           dateText,

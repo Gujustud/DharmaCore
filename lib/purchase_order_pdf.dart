@@ -188,14 +188,14 @@ pw.Widget _header(pw.MemoryImage logo, PurchaseOrderPdfData data) {
             ),
             pw.SizedBox(height: 10),
             pw.Text(
-              'Supplier:',
+              'Ship To:',
               style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
             ),
             pw.SizedBox(height: 4),
             if (data.supplierLines.isEmpty)
               pw.Text('—', style: const pw.TextStyle(fontSize: 10))
             else
-              ...data.supplierLines.map(
+              ..._splitProvincePostalLines(data.supplierLines).map(
                 (line) => pw.Padding(
                   padding: const pw.EdgeInsets.only(bottom: 1),
                   child: pw.Text(line, style: const pw.TextStyle(fontSize: 10)),
@@ -275,7 +275,7 @@ pw.Widget _shipToBlock(String shipTo) {
     crossAxisAlignment: pw.CrossAxisAlignment.start,
     children: [
       pw.Text(
-        'Ship To:',
+        'Return To:',
         style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
       ),
       pw.SizedBox(height: 4),
@@ -288,6 +288,32 @@ pw.Widget _shipToBlock(String shipTo) {
           ),
     ],
   );
+}
+
+/// Pull trailing "BC V6X 2P7" (province + postal) onto its own line.
+List<String> _splitProvincePostalLines(List<String> lines) {
+  final provPostal = RegExp(
+    r'^(.*?)(?:,\s*)?\b('
+    r'(?:BC|AB|SK|MB|ON|QC|NB|NS|PE|NL|YT|NT|NU)\s+'
+    r'[A-CEGHJ-NPR-TVXY]\d[A-CEGHJ-NPR-TV-Z]\s?\d[A-CEGHJ-NPR-TV-Z]\d'
+    r')\s*$',
+    caseSensitive: false,
+  );
+  final out = <String>[];
+  for (final raw in lines) {
+    final line = raw.trim();
+    if (line.isEmpty) continue;
+    final m = provPostal.firstMatch(line);
+    if (m == null) {
+      out.add(line);
+      continue;
+    }
+    final before = (m.group(1) ?? '').trim().replaceAll(RegExp(r',\s*$'), '');
+    final rest = (m.group(2) ?? '').trim();
+    if (before.isNotEmpty) out.add(before);
+    if (rest.isNotEmpty) out.add(rest);
+  }
+  return out;
 }
 
 pw.Widget _itemsTable(
