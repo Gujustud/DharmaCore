@@ -279,7 +279,9 @@ class _JobsScreenState extends State<JobsScreen> with AutoOpenDrawerMixin {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete job?'),
-        content: Text('Delete job $label? This cannot be undone.'),
+        content: Text(
+          'Delete job $label? Its parts/line items will be removed too. This cannot be undone.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           TextButton(

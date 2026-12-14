@@ -787,7 +787,9 @@ class _JobDetailScreenState extends State<JobDetailScreen> with AutoOpenDrawerMi
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete job'),
-        content: const Text('Are you sure you want to delete this job?'),
+        content: const Text(
+          'Delete this job? Its parts/line items will be removed too. This cannot be undone.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(

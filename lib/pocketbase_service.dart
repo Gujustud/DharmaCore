@@ -885,6 +885,11 @@ class PocketBaseService {
 
   Future<void> deleteJob(String id) async {
     try {
+      // job_line_items.job is required — PB blocks job delete while lines exist.
+      final lines = await getJobLineItems(id);
+      for (final line in lines) {
+        await deleteJobLineItem(line.id as String);
+      }
       await pb.collection('jobs').delete(id);
     } catch (e) {
       print('Error deleting job: $e');
