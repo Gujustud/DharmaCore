@@ -10,6 +10,7 @@ import 'exchange_rate.dart';
 import 'models.dart';
 import 'pocketbase_service.dart';
 import 'quote_calculations.dart';
+import 'customer_search_field.dart';
 import 'part_images_panel.dart';
 import 'quote_job_line_picker.dart';
 import 'quote_line_item_card.dart';
@@ -710,16 +711,6 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> with AutoOpenDraw
 
   Widget _headerCard() {
     final q = _quote!;
-    final customers = [..._customers]..sort((a, b) {
-        final an = '${a.data['company'] ?? a.data['name'] ?? ''}'.toLowerCase();
-        final bn = '${b.data['company'] ?? b.data['name'] ?? ''}'.toLowerCase();
-        return an.compareTo(bn);
-      });
-
-    String customerLabel(dynamic c) {
-      final d = c.data as Map<String, dynamic>? ?? {};
-      return '${d['company'] ?? d['name'] ?? c.id}'.trim();
-    }
 
     return Card(
       child: Padding(
@@ -757,33 +748,24 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> with AutoOpenDraw
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
-                final customerField = DropdownButtonFormField<String>(
-                  // ignore: deprecated_member_use
-                  value: _relationId(q['customer']) != null &&
-                          customers
-                              .any((c) => c.id == _relationId(q['customer']))
-                      ? _relationId(q['customer'])
-                      : null,
+                final customerField = CustomerSearchField(
+                  customers: _customers,
+                  selectedCustomerId: _relationId(q['customer']),
+                  selectedLabelFallback: '${q['customer_name'] ?? ''}'.trim(),
                   decoration: _dec('Customer'),
-                  isExpanded: true,
-                  items: [
-                    const DropdownMenuItem(
-                        value: null, child: Text('— Select —')),
-                    ...customers.map(
-                      (c) => DropdownMenuItem(
-                        value: c.id as String,
-                        child: Text(
-                          customerLabel(c),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ],
-                  onChanged: (id) {
-                    final c = customers.where((x) => x.id == id).firstOrNull;
+                  onCustomerSelected: (id) {
+                    String name = '';
+                    if (id != null) {
+                      for (final c in _customers) {
+                        if (c.id == id) {
+                          name = CustomerSearchField.labelFor(c);
+                          break;
+                        }
+                      }
+                    }
                     _patchQuote({
                       'customer': id,
-                      'customer_name': c != null ? customerLabel(c) : '',
+                      'customer_name': name,
                     });
                   },
                 );
