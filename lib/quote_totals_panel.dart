@@ -29,8 +29,9 @@ class QuoteTotalsPanel extends StatelessWidget {
         ? _num(quote['subcontractor_cost_total'])
         : subcontractorTotal;
     final directCostCad = materialsCost + toolingTotal + subcontractorCost;
-    final marginPercent = finalTotalCad > 0 && finalTotalCad > directCostCad
-        ? ((finalTotalCad - directCostCad) / finalTotalCad) * 100
+    final profitCad = finalTotalCad - directCostCad;
+    final marginPercent = finalTotalCad > 0
+        ? (profitCad / finalTotalCad) * 100
         : 0.0;
 
     final titleColor = Theme.of(context).brightness == Brightness.dark
@@ -88,7 +89,7 @@ class QuoteTotalsPanel extends StatelessWidget {
                 Flexible(
                   child: Text(
                     '(${formatQuoteMoney(marginPercent)}% margin) '
-                    '\$${formatQuoteMoney(finalTotalCad)}',
+                    '\$${formatQuoteMoney(profitCad)}',
                     textAlign: TextAlign.end,
                     style: TextStyle(fontWeight: FontWeight.bold, color: titleColor),
                   ),
