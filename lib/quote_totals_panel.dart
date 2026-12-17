@@ -20,7 +20,15 @@ class QuoteTotalsPanel extends StatelessWidget {
     final finalTotalUsd = _num(quote['final_total_usd']);
 
     final markupAmount = subtotal * (finalMarkupPercent / 100);
-    final directCostCad = materialsTotal + toolingTotal + subcontractorTotal;
+    // Margin must use pre-markup costs. materials_total / subcontractor_total
+    // are sell amounts (already include markup) and would show 0% margin.
+    final materialsCost = quote['materials_cost_total'] != null
+        ? _num(quote['materials_cost_total'])
+        : materialsTotal;
+    final subcontractorCost = quote['subcontractor_cost_total'] != null
+        ? _num(quote['subcontractor_cost_total'])
+        : subcontractorTotal;
+    final directCostCad = materialsCost + toolingTotal + subcontractorCost;
     final marginPercent = finalTotalCad > 0 && finalTotalCad > directCostCad
         ? ((finalTotalCad - directCostCad) / finalTotalCad) * 100
         : 0.0;

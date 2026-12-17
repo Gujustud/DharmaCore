@@ -2311,7 +2311,17 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
-                          '→ Subcontractor total: \$${formatQuoteMoney(_num(calc['subcontractor_1_total']) + _num(calc['subcontractor_2_total']))}',
+                          () {
+                            final base = _num(calc['subcontractor_1_base']) +
+                                _num(calc['subcontractor_2_base']);
+                            final sell = _num(calc['subcontractor_1_total']) +
+                                _num(calc['subcontractor_2_total']);
+                            final markup = sell - base;
+                            if (markup.abs() < 0.005) {
+                              return '→ Subcontractor total: \$${formatQuoteMoney(sell)}';
+                            }
+                            return '→ Subcontractor total: \$${formatQuoteMoney(base)} + \$${formatQuoteMoney(markup)} markup = \$${formatQuoteMoney(sell)}';
+                          }(),
                           style:
                               TextStyle(color: Colors.grey[700], fontSize: 13),
                         ),
