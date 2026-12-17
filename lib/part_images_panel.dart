@@ -4,9 +4,13 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:pocketbase/pocketbase.dart';
+import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'pocketbase_service.dart';
+
+/// First-page PNG cache so PDF tiles don't re-rasterize on rebuild.
+final Map<String, Uint8List> _pdfThumbCache = {};
 
 /// Upload / view files on a PocketBase file field (e.g. `part_images`, `photos`).
 class PartImagesPanel extends StatefulWidget {
@@ -333,17 +337,7 @@ class _PartImagesPanelState extends State<PartImagesPanel> {
             Expanded(
               child: InkWell(
                 onTap: () => _openUrl(fullUrl),
-                child: ColoredBox(
-                  color: Colors.grey.shade200,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.picture_as_pdf, size: 40, color: Colors.red.shade700),
-                      const SizedBox(height: 4),
-                      const Text('PDF', style: TextStyle(fontSize: 12)),
-                    ],
-                  ),
-                ),
+                child: _PdfPageThumb(url: fullUrl),
               ),
             ),
             Padding(
@@ -490,6 +484,140 @@ class _PartImagesPanelState extends State<PartImagesPanel> {
             child: LinearProgressIndicator(),
           ),
       ],
+    );
+  }
+}
+
+/// Rasterize PDF page 1 into a tile preview; falls back to the PDF icon.
+class _PdfPageThumb extends StatefulWidget {
+  final String url;
+
+  const _PdfPageThumb({required this.url});
+
+  @override
+  State<_PdfPageThumb> createState() => _PdfPageThumbState();
+}
+
+class _PdfPageThumbState extends State<_PdfPageThumb> {
+  Uint8List? _png;
+  bool _failed = false;
+  int _loadGen = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final cached = _pdfThumbCache[widget.url];
+    if (cached != null) {
+      _png = cached;
+    } else {
+      _load();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _PdfPageThumb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      final cached = _pdfThumbCache[widget.url];
+      _png = cached;
+      _failed = false;
+      if (cached == null) _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final url = widget.url;
+    final cached = _pdfThumbCache[url];
+    if (cached != null) {
+      if (mounted) {
+        setState(() {
+          _png = cached;
+          _failed = false;
+        });
+      }
+      return;
+    }
+
+    final gen = ++_loadGen;
+    try {
+      final token = PocketBaseService().pb.authStore.token;
+      final resp = await http.get(
+        Uri.parse(url),
+        headers: {
+          if (token.isNotEmpty) 'Authorization': token,
+        },
+      );
+      if (resp.statusCode < 200 ||
+          resp.statusCode >= 300 ||
+          resp.bodyBytes.isEmpty) {
+        throw Exception('PDF download ${resp.statusCode}');
+      }
+
+      Uint8List? png;
+      await for (final page in Printing.raster(
+        resp.bodyBytes,
+        pages: const [0],
+        dpi: 96,
+      )) {
+        png = await page.toPng();
+        break;
+      }
+      if (png == null || png.isEmpty) {
+        throw Exception('PDF page raster empty');
+      }
+      _pdfThumbCache[url] = png;
+      if (!mounted || gen != _loadGen) return;
+      setState(() {
+        _png = png;
+        _failed = false;
+      });
+    } catch (_) {
+      if (!mounted || gen != _loadGen) return;
+      setState(() {
+        _png = null;
+        _failed = true;
+      });
+    }
+  }
+
+  Widget _fallback() {
+    return ColoredBox(
+      color: Colors.grey.shade200,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.picture_as_pdf, size: 40, color: Colors.red.shade700),
+          const SizedBox(height: 4),
+          const Text('PDF', style: TextStyle(fontSize: 12)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) return _fallback();
+    final png = _png;
+    if (png == null) {
+      return ColoredBox(
+        color: Colors.grey.shade200,
+        child: const Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+    return ColoredBox(
+      color: Colors.white,
+      child: Image.memory(
+        png,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => _fallback(),
+      ),
     );
   }
 }
