@@ -335,6 +335,7 @@ class _QuotesScreenState extends State<QuotesScreen> with AutoOpenDrawerMixin {
           'testing_cost': d['testing_cost'] ?? 0,
           'tooling_total_cost': d['tooling_total_cost'] ?? 0,
           'tooling_description': d['tooling_description'],
+          if (d['tooling_lines'] != null) 'tooling_lines': d['tooling_lines'],
           'programming_hours': d['programming_hours'] ?? 0,
           'setup_hours': d['setup_hours'] ?? 0,
           'first_run_hours': d['first_run_hours'] ?? 0,

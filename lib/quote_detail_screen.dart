@@ -49,6 +49,9 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> with AutoOpenDraw
   String? _saveError;
   String? _jobId;
   final _ratesEdited = {'setup': false, 'firstRun': false, 'production': false};
+  final _jobNumberCtrl = TextEditingController();
+  final _waveQuoteCtrl = TextEditingController();
+  final _poNumberCtrl = TextEditingController();
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -63,6 +66,23 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> with AutoOpenDraw
     guardQuotesAccess(context);
     _settingsOpen = widget.quote == null;
     _load();
+  }
+
+  @override
+  void dispose() {
+    _jobNumberCtrl.dispose();
+    _waveQuoteCtrl.dispose();
+    _poNumberCtrl.dispose();
+    super.dispose();
+  }
+
+  void _syncHeaderFieldsFromQuote(Map<String, dynamic> quote) {
+    final jn = '${quote['job_number'] ?? ''}';
+    if (_jobNumberCtrl.text != jn) _jobNumberCtrl.text = jn;
+    final wq = '${quote['wave_quote_number'] ?? ''}';
+    if (_waveQuoteCtrl.text != wq) _waveQuoteCtrl.text = wq;
+    final po = '${quote['po_number'] ?? ''}';
+    if (_poNumberCtrl.text != po) _poNumberCtrl.text = po;
   }
 
   Map<String, dynamic> _recordToMap(dynamic record) {
@@ -112,6 +132,8 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> with AutoOpenDraw
       m['shelf_piece_code'] = shelfRef;
     }
     m['material_note'] = quoteNoteWithoutShelfRef(rawNote);
+    // Prefer structured tooling rows; keep legacy total/description in sync.
+    m['tooling_lines'] = parseQuoteToolingLines(m);
     return m;
   }
 
@@ -200,6 +222,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> with AutoOpenDraw
           _materials = materials;
           _quote = quote;
           _lineItems = lines;
+          _syncHeaderFieldsFromQuote(quote);
           _loading = false;
         });
       }
@@ -207,6 +230,7 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> with AutoOpenDraw
       if (mounted) {
         setState(() {
           _quote ??= _defaultQuoteFromShop(newQuoteFieldsFromShopSettings(null));
+          _syncHeaderFieldsFromQuote(_quote!);
           _lineItems = [
             {
               'line_number': 1,
@@ -582,6 +606,16 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> with AutoOpenDraw
       'testing_cost': quoteRound2(_num(item['testing_cost'])) ?? 0,
       'tooling_total_cost': quoteRound2(_num(item['tooling_total_cost'])) ?? 0,
       'tooling_description': item['tooling_description'],
+      'tooling_lines': () {
+        final rows = item['tooling_lines'] is List
+            ? [
+                for (final e in item['tooling_lines'] as List)
+                  if (e is Map)
+                    Map<String, dynamic>.from(e),
+              ]
+            : parseQuoteToolingLines(item);
+        return encodeQuoteToolingLines(rows);
+      }(),
       'programming_hours': _num(item['programming_hours']),
       'setup_hours': _num(item['setup_hours']),
       'first_run_hours': _num(item['first_run_hours']),
@@ -720,25 +754,24 @@ class _QuoteDetailScreenState extends State<QuoteDetailScreen> with AutoOpenDraw
             Row(
               children: [
                 Expanded(
-                  child: TextFormField(
-                    key: ValueKey('jn_${q['job_number']}'),
-                    initialValue: '${q['job_number'] ?? ''}',
+                  child: TextField(
+                    controller: _jobNumberCtrl,
                     decoration: _dec('Job number'),
                     onChanged: (v) => _patchQuote({'job_number': v}),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: TextFormField(
-                    initialValue: '${q['wave_quote_number'] ?? ''}',
+                  child: TextField(
+                    controller: _waveQuoteCtrl,
                     decoration: _dec('Quote #'),
                     onChanged: (v) => _patchQuote({'wave_quote_number': v}),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: TextFormField(
-                    initialValue: '${q['po_number'] ?? ''}',
+                  child: TextField(
+                    controller: _poNumberCtrl,
                     decoration: _dec('PO number'),
                     onChanged: (v) => _patchQuote({'po_number': v}),
                   ),

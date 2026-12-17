@@ -239,8 +239,10 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
   late final TextEditingController _pieces;
   late final TextEditingController _orderedLength;
   late final TextEditingController _materialNote;
-  late final TextEditingController _toolingCost;
-  late final TextEditingController _toolingDesc;
+  final List<TextEditingController> _toolCostCtrls = [];
+  final List<TextEditingController> _toolDescCtrls = [];
+  final List<FocusNode> _toolCostFocus = [];
+  String? _toolingBoundKey;
   late final TextEditingController _programmingHrs;
   late final TextEditingController _setupHrs;
   late final TextEditingController _firstRunHrs;
@@ -261,6 +263,10 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
   late final FocusNode _shippingUsdFocus;
   late final FocusNode _materialCadFocus;
   late final FocusNode _shippingCadFocus;
+  late final FocusNode _sub1CostFocus;
+  late final FocusNode _sub1ShippingFocus;
+  late final FocusNode _sub2CostFocus;
+  late final FocusNode _sub2ShippingFocus;
 
   @override
   void initState() {
@@ -286,10 +292,7 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
     _materialNote = TextEditingController(
       text: quoteNoteWithoutShelfRef(_str(item['material_note'])),
     );
-    _toolingCost =
-        TextEditingController(text: _numText(item['tooling_total_cost']));
-    _toolingDesc =
-        TextEditingController(text: _str(item['tooling_description']));
+    _bindToolingFromItem(item, force: true);
     _programmingHrs =
         TextEditingController(text: _numText(item['programming_hours']));
     _setupHrs = TextEditingController(text: _numText(item['setup_hours']));
@@ -322,6 +325,10 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
     _shippingUsdFocus = FocusNode();
     _materialCadFocus = FocusNode();
     _shippingCadFocus = FocusNode();
+    _sub1CostFocus = FocusNode();
+    _sub1ShippingFocus = FocusNode();
+    _sub2CostFocus = FocusNode();
+    _sub2ShippingFocus = FocusNode();
   }
 
   @override
@@ -352,19 +359,26 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
       _materialNote,
       quoteNoteWithoutShelfRef(_str(item['material_note'])),
     );
-    _syncIfIdle(_toolingCost, _numText(item['tooling_total_cost']));
-    _syncIfIdle(_toolingDesc, _str(item['tooling_description']));
+    _bindToolingFromItem(item);
     _syncIfIdle(_programmingHrs, _numText(item['programming_hours']));
     _syncIfIdle(_setupHrs, _numText(item['setup_hours']));
     _syncIfIdle(_firstRunHrs, _numText(item['first_run_hours']));
     _syncIfIdle(_productionHrs, _numText(item['production_hours_total']));
     _syncIfIdle(_laborNote, _str(item['labor_note']));
     _syncIfIdle(_sub1Service, _str(item['subcontractor_1_service']));
-    _syncIfIdle(_sub1Cost, _numText(item['subcontractor_1_cost']));
-    _syncIfIdle(_sub1Shipping, _numText(item['subcontractor_1_shipping']));
+    if (!_sub1CostFocus.hasFocus) {
+      _syncIfIdle(_sub1Cost, _numText(item['subcontractor_1_cost']));
+    }
+    if (!_sub1ShippingFocus.hasFocus) {
+      _syncIfIdle(_sub1Shipping, _numText(item['subcontractor_1_shipping']));
+    }
     _syncIfIdle(_sub2Service, _str(item['subcontractor_2_service']));
-    _syncIfIdle(_sub2Cost, _numText(item['subcontractor_2_cost']));
-    _syncIfIdle(_sub2Shipping, _numText(item['subcontractor_2_shipping']));
+    if (!_sub2CostFocus.hasFocus) {
+      _syncIfIdle(_sub2Cost, _numText(item['subcontractor_2_cost']));
+    }
+    if (!_sub2ShippingFocus.hasFocus) {
+      _syncIfIdle(_sub2Shipping, _numText(item['subcontractor_2_shipping']));
+    }
     _syncIfIdle(_inspection, _numText(item['inspection_cost']));
     _syncIfIdle(_packaging, _numText(item['packaging_cost']));
     _syncIfIdle(_postShipping, _numText(item['shipping_cost']));
@@ -394,8 +408,7 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
     _pieces.dispose();
     _orderedLength.dispose();
     _materialNote.dispose();
-    _toolingCost.dispose();
-    _toolingDesc.dispose();
+    _disposeToolingCtrls();
     _programmingHrs.dispose();
     _setupHrs.dispose();
     _firstRunHrs.dispose();
@@ -415,7 +428,96 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
     _shippingUsdFocus.dispose();
     _materialCadFocus.dispose();
     _shippingCadFocus.dispose();
+    _sub1CostFocus.dispose();
+    _sub1ShippingFocus.dispose();
+    _sub2CostFocus.dispose();
+    _sub2ShippingFocus.dispose();
     super.dispose();
+  }
+
+  void _disposeToolingCtrls() {
+    for (final c in _toolCostCtrls) {
+      c.dispose();
+    }
+    for (final c in _toolDescCtrls) {
+      c.dispose();
+    }
+    for (final f in _toolCostFocus) {
+      f.dispose();
+    }
+    _toolCostCtrls.clear();
+    _toolDescCtrls.clear();
+    _toolCostFocus.clear();
+  }
+
+  String _toolCostText(dynamic v) {
+    if (v == null) return '';
+    if (v is String) return v;
+    return _numText(v);
+  }
+
+  void _bindToolingFromItem(Map<String, dynamic> item, {bool force = false}) {
+    final key = '${item['id'] ?? item['local_key'] ?? ''}';
+    final rows = parseQuoteToolingLines(item);
+    if (!force &&
+        _toolingBoundKey == key &&
+        _toolCostCtrls.length == rows.length) {
+      for (var i = 0; i < rows.length; i++) {
+        if (!_toolCostFocus[i].hasFocus) {
+          _syncIfIdle(_toolCostCtrls[i], _toolCostText(rows[i]['cost']));
+        }
+        _syncIfIdle(_toolDescCtrls[i], _str(rows[i]['description']));
+      }
+      return;
+    }
+    _disposeToolingCtrls();
+    _toolingBoundKey = key;
+    for (final r in rows) {
+      _toolCostCtrls.add(
+        TextEditingController(text: _toolCostText(r['cost'])),
+      );
+      _toolDescCtrls.add(
+        TextEditingController(text: _str(r['description'])),
+      );
+      _toolCostFocus.add(FocusNode());
+    }
+  }
+
+  void _commitToolingFromControllers() {
+    final rows = <Map<String, dynamic>>[
+      for (var i = 0; i < _toolCostCtrls.length; i++)
+        {
+          'cost': _toolCostCtrls[i].text,
+          'description': _toolDescCtrls[i].text,
+        },
+    ];
+    _patch({
+      'tooling_lines': rows,
+      'tooling_total_cost': quoteRound2(sumQuoteToolingLines(rows)) ?? 0,
+      'tooling_description': joinQuoteToolingDescriptions(rows),
+    });
+  }
+
+  void _addToolingRow() {
+    _toolCostCtrls.add(TextEditingController());
+    _toolDescCtrls.add(TextEditingController());
+    _toolCostFocus.add(FocusNode());
+    setState(() {});
+    _commitToolingFromControllers();
+  }
+
+  void _removeToolingRow(int index) {
+    if (_toolCostCtrls.length <= 1) {
+      _toolCostCtrls[0].clear();
+      _toolDescCtrls[0].clear();
+      _commitToolingFromControllers();
+      return;
+    }
+    _toolCostCtrls.removeAt(index).dispose();
+    _toolDescCtrls.removeAt(index).dispose();
+    _toolCostFocus.removeAt(index).dispose();
+    setState(() {});
+    _commitToolingFromControllers();
   }
 
   void _patch(Map<String, dynamic> updates) {
@@ -1582,29 +1684,18 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
     final item = widget.lineItem;
     final calc = widget.calculated;
 
-    String supplierLabel(dynamic s) {
-      final d = s.data as Map<String, dynamic>? ?? {};
-      return '${d['company_name'] ?? d['name'] ?? s.id}'.trim();
-    }
-
-    Widget supplierDropdown(String field, String label) {
+    Widget supplierSearch(String field, String label) {
       final current = _relationId(item[field]);
-      return DropdownButtonFormField<String>(
-        // ignore: deprecated_member_use
-        value: current != null && widget.suppliers.any((s) => s.id == current)
-            ? current
-            : null,
+      final options = <dynamic>[...widget.suppliers];
+      if (current != null && !options.any((s) => s.id == current)) {
+        // Keep a stale selection visible if it fell out of the loaded list.
+      }
+      return SupplierSearchField(
+        suppliers: options,
+        selectedSupplierId: current,
+        noneOptionLabel: '— Select —',
         decoration: _dec(label),
-        items: [
-          const DropdownMenuItem(value: null, child: Text('— Select —')),
-          ...widget.suppliers.map(
-            (s) => DropdownMenuItem(
-              value: s.id as String,
-              child: Text(supplierLabel(s)),
-            ),
-          ),
-        ],
-        onChanged: (id) => _patch({field: id}),
+        onSupplierSelected: (id) => _patch({field: id}),
       );
     }
 
@@ -2001,28 +2092,62 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
               ),
               _QuoteSection(
                 title: 'Tooling',
-                child: Row(
+                child: Column(
                   children: [
-                    SizedBox(
-                      width: 120,
-                      child: TextField(
-                        controller: _toolingCost,
-                        decoration: _dec('Total cost'),
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        onChanged: (v) => _patch({
-                          'tooling_total_cost': _dollarFromInput(v) ?? '',
-                        }),
+                    for (var i = 0; i < _toolCostCtrls.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 120,
+                            child: TextField(
+                              controller: _toolCostCtrls[i],
+                              focusNode: _toolCostFocus[i],
+                              decoration: _dec(i == 0 ? 'Cost' : 'Cost'),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              onChanged: (_) =>
+                                  _commitToolingFromControllers(),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _toolDescCtrls[i],
+                              decoration: _dec('Description'),
+                              onChanged: (_) =>
+                                  _commitToolingFromControllers(),
+                            ),
+                          ),
+                          if (i == _toolCostCtrls.length - 1) ...[
+                            const SizedBox(width: 4),
+                            SizedBox(
+                              height: _fieldControlHeight,
+                              width: _fieldControlHeight,
+                              child: IconButton(
+                                tooltip: 'Add tooling line',
+                                onPressed: _addToolingRow,
+                                icon: const Icon(Icons.add),
+                              ),
+                            ),
+                          ],
+                          if (_toolCostCtrls.length > 1) ...[
+                            const SizedBox(width: 4),
+                            SizedBox(
+                              height: _fieldControlHeight,
+                              width: _fieldControlHeight,
+                              child: IconButton(
+                                tooltip: 'Remove tooling line',
+                                onPressed: () => _removeToolingRow(i),
+                                icon: const Icon(Icons.remove),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _toolingDesc,
-                        decoration: _dec('Description'),
-                        onChanged: (v) => _patch({'tooling_description': v}),
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -2109,7 +2234,7 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
                 title: 'Subcontractors',
                 child: Column(
                   children: [
-                    supplierDropdown('subcontractor_1', 'Subcontractor 1'),
+                    supplierSearch('subcontractor_1', 'Subcontractor 1'),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _sub1Service,
@@ -2123,32 +2248,30 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
                         Expanded(
                           child: TextField(
                             controller: _sub1Cost,
+                            focusNode: _sub1CostFocus,
                             decoration: _dec('Cost'),
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
-                            onChanged: (v) => _patch({
-                              'subcontractor_1_cost':
-                                  _dollarFromInput(v) ?? '',
-                            }),
+                            onChanged: (v) =>
+                                _patch({'subcontractor_1_cost': v}),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: _sub1Shipping,
+                            focusNode: _sub1ShippingFocus,
                             decoration: _dec('Shipping'),
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
-                            onChanged: (v) => _patch({
-                              'subcontractor_1_shipping':
-                                  _dollarFromInput(v) ?? '',
-                            }),
+                            onChanged: (v) =>
+                                _patch({'subcontractor_1_shipping': v}),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    supplierDropdown('subcontractor_2', 'Subcontractor 2'),
+                    supplierSearch('subcontractor_2', 'Subcontractor 2'),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _sub2Service,
@@ -2162,26 +2285,24 @@ class _QuoteLineItemCardState extends State<QuoteLineItemCard> {
                         Expanded(
                           child: TextField(
                             controller: _sub2Cost,
+                            focusNode: _sub2CostFocus,
                             decoration: _dec('Cost'),
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
-                            onChanged: (v) => _patch({
-                              'subcontractor_2_cost':
-                                  _dollarFromInput(v) ?? '',
-                            }),
+                            onChanged: (v) =>
+                                _patch({'subcontractor_2_cost': v}),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
                             controller: _sub2Shipping,
+                            focusNode: _sub2ShippingFocus,
                             decoration: _dec('Shipping'),
                             keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true),
-                            onChanged: (v) => _patch({
-                              'subcontractor_2_shipping':
-                                  _dollarFromInput(v) ?? '',
-                            }),
+                            onChanged: (v) =>
+                                _patch({'subcontractor_2_shipping': v}),
                           ),
                         ),
                       ],

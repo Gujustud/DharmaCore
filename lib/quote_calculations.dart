@@ -1,10 +1,85 @@
 // Quote and line item calculations (ported from DharmaCore calculations.js).
 
+import 'dart:convert';
+
 double? quoteRound2(num? n) {
   if (n == null) return null;
   final v = n.toDouble();
   if (v.isNaN) return null;
   return (v * 100).roundToDouble() / 100;
+}
+
+/// Tooling rows: [{cost, description}, ...]. Falls back to legacy single fields.
+List<Map<String, dynamic>> parseQuoteToolingLines(Map<String, dynamic> item) {
+  final raw = item['tooling_lines'];
+  final rows = <Map<String, dynamic>>[];
+  if (raw is List) {
+    for (final e in raw) {
+      if (e is Map) {
+        rows.add({
+          'cost': e['cost'] ?? '',
+          'description': '${e['description'] ?? ''}',
+        });
+      }
+    }
+  } else if (raw is String && raw.trim().isNotEmpty) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        for (final e in decoded) {
+          if (e is Map) {
+            rows.add({
+              'cost': e['cost'] ?? '',
+              'description': '${e['description'] ?? ''}',
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  if (rows.isNotEmpty) return rows;
+
+  final cost = item['tooling_total_cost'];
+  final desc = '${item['tooling_description'] ?? ''}'.trim();
+  final costNum = _num(cost);
+  if ((cost != null && cost != '' && costNum != 0) || desc.isNotEmpty) {
+    return [
+      {'cost': cost ?? '', 'description': desc},
+    ];
+  }
+  return [
+    {'cost': '', 'description': ''},
+  ];
+}
+
+String encodeQuoteToolingLines(List<Map<String, dynamic>> rows) {
+  return jsonEncode([
+    for (final r in rows)
+      {
+        'cost': r['cost'] ?? '',
+        'description': '${r['description'] ?? ''}'.trim(),
+      },
+  ]);
+}
+
+double sumQuoteToolingLines(List<Map<String, dynamic>> rows) {
+  var sum = 0.0;
+  for (final r in rows) {
+    final raw = '${r['cost'] ?? ''}'.trim();
+    if (raw.isEmpty) continue;
+    final n = double.tryParse(raw);
+    if (n == null || n.isNaN) continue;
+    sum += quoteRound2(n) ?? 0;
+  }
+  return sum;
+}
+
+String joinQuoteToolingDescriptions(List<Map<String, dynamic>> rows) {
+  return [
+    for (final r in rows)
+      if ('${r['description'] ?? ''}'.trim().isNotEmpty)
+        '${r['description']}'.trim(),
+  ].join('; ');
 }
 
 double _num(dynamic v, [double fallback = 0]) {
