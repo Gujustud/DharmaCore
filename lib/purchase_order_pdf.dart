@@ -146,17 +146,19 @@ Future<Uint8List> buildPurchaseOrderPdf(PurchaseOrderPdfData data) async {
 }
 
 pw.Widget _trifoldMarks() {
-  const markLen = 10.0;
-  const markThickness = 0.45;
+  // Inset from the page edge so office printers can ink the fold ticks.
+  const markInset = 16.0;
+  const markLen = 18.0;
+  const markThickness = 1.0;
   final pageH = PdfPageFormat.letter.height;
 
   pw.Widget tick(double fromTop) => pw.Positioned(
-        left: 0,
+        left: markInset,
         top: fromTop - markThickness / 2,
         child: pw.Container(
           width: markLen,
           height: markThickness,
-          color: PdfColors.grey400,
+          color: PdfColors.grey700,
         ),
       );
 

@@ -90,7 +90,7 @@ Future<Uint8List> buildPackingSlipPdf(PackingSlipData data) async {
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
                 _header(logo, data),
-                pw.SizedBox(height: 16),
+                pw.SizedBox(height: 10),
                 _metaRow(data, dateFmt),
               ],
             ),
@@ -122,19 +122,20 @@ Future<Uint8List> buildPackingSlipPdf(PackingSlipData data) async {
   return doc.save();
 }
 
-/// Hairline fold ticks on the left edge (letter → three equal panels).
+/// Fold ticks at 1/3 and 2/3. Inset from the page edge so printers can ink them.
 pw.Widget _trifoldMarks() {
-  const markLen = 10.0;
-  const markThickness = 0.45;
+  const markInset = 16.0;
+  const markLen = 18.0;
+  const markThickness = 1.0;
   final pageH = PdfPageFormat.letter.height;
 
   pw.Widget tick(double fromTop) => pw.Positioned(
-        left: 0,
+        left: markInset,
         top: fromTop - markThickness / 2,
         child: pw.Container(
           width: markLen,
           height: markThickness,
-          color: PdfColors.grey400,
+          color: PdfColors.grey700,
         ),
       );
 
@@ -226,21 +227,31 @@ pw.Widget _metaRow(PackingSlipData data, DateFormat dateFmt) {
         ),
       );
 
+  pw.Widget metaRow(List<pw.Widget> cells) => pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: cells,
+      );
+
   return pw.Container(
     padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 6),
     decoration: pw.BoxDecoration(
       border: pw.Border.all(color: PdfColors.grey700, width: 0.6),
     ),
-    child: pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        metaCell('DATE', dateFmt.format(data.date)),
-        metaCell(
-          'PURCHASE ORDER',
-          data.purchaseOrder.isEmpty ? '-' : data.purchaseOrder,
-        ),
-        metaCell('TRACKING', data.tracking.isEmpty ? '-' : data.tracking),
-        metaCell('PACKING SLIP', data.packingSlipNumber),
+        metaRow([
+          metaCell('DATE', dateFmt.format(data.date)),
+          metaCell(
+            'PURCHASE ORDER',
+            data.purchaseOrder.isEmpty ? '-' : data.purchaseOrder,
+          ),
+        ]),
+        pw.SizedBox(height: 8),
+        metaRow([
+          metaCell('TRACKING', data.tracking.isEmpty ? '-' : data.tracking),
+          metaCell('PACKING SLIP', data.packingSlipNumber),
+        ]),
       ],
     ),
   );
